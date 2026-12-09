@@ -43,6 +43,9 @@ button { cursor:pointer; border:none; border-radius:10px; padding:11px 16px; fon
 .btn-ghost:hover { background:var(--accent-soft); }
 .btn-google { background:#fff; color:#3c4043; border:1px solid var(--line); width:100%; }
 .btn-google:hover { background:var(--accent-soft); }
+.btn-link { display:block; margin:16px auto 0; background:none; padding:4px; font-size:12px; font-weight:600; color:#b91c1c; text-decoration:underline; }
+.btn-link:hover { color:#7f1d1d; }
+.btn-primary:disabled { opacity:0.6; cursor:wait; }
 .msg { font-size:13px; padding:10px 12px; border-radius:10px; margin-top:12px; word-break:break-all; }
 .msg.err { background:#fef2f2; color:#b91c1c; }
 .msg.ok { background:#ecfdf5; color:#047857; }

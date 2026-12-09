@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, addDoc, getDocs, deleteDoc, collection, serverTimestamp }
+import { getFirestore, doc, getDoc, setDoc, addDoc, getDocs, deleteDoc, collection, serverTimestamp, writeBatch }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 // ▼▼▼ Firebase 設定（kokushi-saiten2）▼▼▼
@@ -46,9 +46,9 @@ async function deriveKey(passphrase, saltBuf){
   const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey({ name:"PBKDF2", salt:saltBuf, iterations:250000, hash:"SHA-256" }, base, { name:"AES-GCM", length:256 }, false, ["encrypt","decrypt"]);
 }
-async function encryptJSON(obj){
+async function encryptJSON(obj, key = cryptoKey){
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({name:"AES-GCM", iv}, cryptoKey, new TextEncoder().encode(JSON.stringify(obj)));
+  const ct = await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, new TextEncoder().encode(JSON.stringify(obj)));
   return { iv: bufToB64(iv), ct: bufToB64(ct) };
 }
 async function decryptJSON(blob){
@@ -138,8 +138,71 @@ document.getElementById("btn-unlock").onclick = async () => {
   enterMain();
 };
 
+// ---- パスフレーズを忘れた場合のリセット（記録はすべて消える）----
+document.getElementById("btn-forgot").onclick = async () => {
+  const msg = document.getElementById("forgot-msg"); msg.className=""; msg.textContent="";
+  if (!confirm("パスフレーズを忘れた場合は、データを消して作り直すしかありません。\n\n古い記録はすべて完全に削除され、復元できません。\n本当に続けますか？")) return;
+  const typed = prompt("確認のため「削除」と入力してください。");
+  if (typed === null) return;
+  if (typed.trim() !== "削除"){ msg.className="msg err"; msg.textContent="入力が一致しなかったため中止しました。"; return; }
+  const uid = currentUser.uid;
+  try {
+    const snap = await getDocs(collection(db,"users",uid,"records"));
+    for (let i = 0; i < snap.docs.length; i += 450){
+      const batch = writeBatch(db);
+      for (const dd of snap.docs.slice(i, i + 450)) batch.delete(dd.ref);
+      await batch.commit();
+    }
+    await deleteDoc(doc(db,"users",uid)); // salt / verifier を削除
+    try { await clearKey(uid); } catch(e){}
+    cryptoKey = null; records = [];
+    for (const id of ["pass1","pass2","pass-unlock"]) document.getElementById(id).value = "";
+    const sm = document.getElementById("setpass-msg");
+    sm.className="msg ok"; sm.textContent="古いデータを削除しました。新しいパスフレーズを設定してください。";
+    show("setpass");
+  } catch(e){ msg.className="msg err"; msg.textContent="削除に失敗しました: " + e.message; }
+};
+
+// ---- パスフレーズを変更（記録は新しい鍵で暗号化し直す）----
+document.getElementById("btn-changepass").onclick = async () => {
+  const msg = document.getElementById("changepass-msg"), btn = document.getElementById("btn-changepass");
+  const p1 = document.getElementById("newpass1").value, p2 = document.getElementById("newpass2").value;
+  msg.className=""; msg.textContent="";
+  if (p1.length < 8){ msg.className="msg err"; msg.textContent="8文字以上にしてください。"; return; }
+  if (p1 !== p2){ msg.className="msg err"; msg.textContent="2つの入力が一致しません。"; return; }
+  if (!confirm("パスフレーズを変更します。よろしいですか？")) return;
+  const uid = currentUser.uid;
+  btn.disabled = true; msg.className="msg"; msg.textContent="暗号化し直しています…";
+  try {
+    // 1) 全記録を今の鍵で復号（1件でも失敗したら何も書き込まずに中断）
+    const snap = await getDocs(collection(db,"users",uid,"records"));
+    const plain = [];
+    for (const dd of snap.docs){
+      try { plain.push({ ref: dd.ref, data: await decryptJSON(dd.data().payload) }); }
+      catch(e){ throw new Error("復号できない記録があったため中止しました（記録ID: " + dd.id + "）"); }
+    }
+    // 2) 新しい salt と鍵で、すべてメモリ上で暗号化し直す
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const newKey = await deriveKey(p1, salt);
+    const verifier = await encryptJSON(VERIFY_TEXT, newKey);
+    const batch = writeBatch(db);
+    if (plain.length + 1 > 500) throw new Error("記録が多すぎて一括で変更できません。");
+    for (const r of plain) batch.update(r.ref, { payload: await encryptJSON(r.data, newKey) });
+    batch.set(doc(db,"users",uid), { salt: bufToB64(salt), verifier }, { merge: true });
+    // 3) 記録と salt/verifier を1回でまとめて書き込む（全部成功するか、何も変わらないか）
+    await batch.commit();
+    cryptoKey = newKey;
+    await rememberKey(uid, newKey);
+    document.getElementById("newpass1").value = ""; document.getElementById("newpass2").value = "";
+    msg.className="msg ok"; msg.textContent = `パスフレーズを変更しました（${plain.length}件の記録を暗号化し直しました）。`;
+    loadRecords();
+  } catch(e){
+    msg.className="msg err"; msg.textContent = "変更できませんでした。元のパスフレーズのままです: " + e.message;
+  } finally { btn.disabled = false; }
+};
+
 // ---- ハンバーガーメニュー ----
-const PAGES = { input:"採点を記録する", chart:"成績の推移", list:"記録一覧" };
+const PAGES = { input:"採点を記録する", chart:"成績の推移", list:"記録一覧", pass:"パスフレーズを変更" };
 const drawer = document.getElementById("drawer"), overlay = document.getElementById("drawer-overlay"), menuBtn = document.getElementById("btn-menu");
 function setMenu(open){
   document.body.classList.toggle("menu-open", open);

@@ -47,6 +47,8 @@
     <div class="spacer"></div>
     <button id="btn-unlock" class="btn-primary">ロックを解除</button>
     <div id="unlock-msg"></div>
+    <button id="btn-forgot" class="btn-link">パスフレーズを忘れた（データを消して作り直す）</button>
+    <div id="forgot-msg"></div>
   </div>
 
   <div id="view-main" class="hidden">
@@ -59,6 +61,7 @@
       <button class="nav-item active" data-page="input"><span class="nav-ico">✎</span>採点を記録する</button>
       <button class="nav-item" data-page="chart"><span class="nav-ico">📈</span>成績の推移</button>
       <button class="nav-item" data-page="list"><span class="nav-ico">☰</span>記録一覧</button>
+      <button class="nav-item" data-page="pass"><span class="nav-ico">🔑</span>パスフレーズを変更</button>
       <div class="drawer-foot"><button class="btn-ghost btn-logout">ログアウト</button></div>
     </nav>
 
@@ -90,6 +93,18 @@
     <section class="card page hidden" id="page-list">
       <h2>記録一覧</h2>
       <div id="record-list"></div>
+    </section>
+
+    <section class="card page hidden" id="page-pass">
+      <h2>パスフレーズを変更</h2>
+      <p class="note">保存済みの記録はすべて新しいパスフレーズで暗号化し直されます（記録は消えません）。新しいパスフレーズも<strong>忘れると復元できません</strong>ので控えてください。</p>
+      <label>新しいパスフレーズ（8文字以上）</label>
+      <input type="password" id="newpass1" autocomplete="new-password">
+      <label style="margin-top:12px">もう一度入力</label>
+      <input type="password" id="newpass2" autocomplete="new-password">
+      <div class="spacer"></div>
+      <button id="btn-changepass" class="btn-primary">パスフレーズを変更する</button>
+      <div id="changepass-msg"></div>
     </section>
   </div>
 </div>
