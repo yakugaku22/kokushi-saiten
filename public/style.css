@@ -41,8 +41,25 @@ button { cursor:pointer; border:none; border-radius:10px; padding:11px 16px; fon
 .btn-primary:active { transform:translateY(1px); }
 .btn-ghost { background:#fff; color:var(--muted); border:1px solid var(--line); font-size:13px; padding:6px 12px; }
 .btn-ghost:hover { background:var(--accent-soft); }
-.btn-google { background:#fff; color:#3c4043; border:1px solid var(--line); width:100%; }
-.btn-google:hover { background:var(--accent-soft); }
+.btn-google {
+  display:flex; align-items:center; justify-content:center; gap:12px; width:100%;
+  background:#fff; color:#3c4043; border:1px solid #dadce0; border-radius:999px; padding:13px 20px;
+  font-size:15px; box-shadow:0 2px 8px rgba(60,64,67,0.08); transition:background .15s, box-shadow .15s, transform .1s;
+}
+.btn-google:hover { background:#f8fbff; box-shadow:0 4px 14px rgba(59,130,246,0.18); }
+.btn-google:active { transform:translateY(1px); }
+.g-icon { width:20px; height:20px; flex:none; }
+
+/* ログイン画面 */
+.login-card { text-align:center; padding:36px 24px 28px; border-radius:24px; background:linear-gradient(180deg,#ffffff 0%,#f5faff 100%); }
+.login-emoji {
+  width:64px; height:64px; margin:0 auto 12px; border-radius:50%; display:grid; place-items:center; font-size:30px;
+  background:linear-gradient(135deg,#e0efff,#f0f7ff); box-shadow:inset 0 0 0 1px var(--line);
+}
+.login-title { font-size:20px; font-weight:800; color:#1e40af; margin:0 0 6px; }
+.login-lead { font-size:14px; color:var(--muted); margin:0 0 22px; }
+.login-foot { font-size:11px; color:var(--muted); margin:18px 0 0; }
+.login-card #login-msg { text-align:left; }
 .btn-link { display:block; margin:16px auto 0; background:none; padding:4px; font-size:12px; font-weight:600; color:#b91c1c; text-decoration:underline; }
 .btn-link:hover { color:#7f1d1d; }
 .btn-primary:disabled { opacity:0.6; cursor:wait; }
@@ -80,6 +97,7 @@ button { cursor:pointer; border:none; border-radius:10px; padding:11px 16px; fon
 .menu-open .drawer { transform:translateX(0); }
 .drawer-head { padding:4px 56px 14px 8px; margin-bottom:6px; border-bottom:1px solid var(--line); }
 .drawer-label { font-size:11px; letter-spacing:0.12em; color:var(--muted); font-weight:700; }
+.drawer-welcome { font-size:15px; font-weight:700; color:#1e40af; margin-top:6px; word-break:break-all; }
 .drawer-who { font-size:12px; color:var(--muted); word-break:break-all; margin-top:4px; }
 .nav-item {
   display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:transparent; color:var(--fg);

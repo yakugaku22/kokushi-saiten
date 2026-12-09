@@ -37,7 +37,11 @@ function show(name){
   for (const v of views) document.getElementById("view-"+v).classList.toggle("hidden", v !== name);
   document.getElementById("btn-menu").classList.toggle("hidden", name !== "main");
 }
-function setWho(u){ for (const id of ["who1","who2","who3"]) document.getElementById(id).textContent = u ? u.email : ""; }
+function setWho(u){
+  for (const id of ["who1","who2","who3"]) document.getElementById(id).textContent = u ? u.email : "";
+  const name = u ? (u.displayName || (u.email || "").split("@")[0]) : "";
+  document.getElementById("welcome").textContent = name ? `${name}さん、ようこそ！` : "";
+}
 
 // ---- 暗号ユーティリティ ----
 function bufToB64(buf){ return btoa(String.fromCharCode(...new Uint8Array(buf))); }
