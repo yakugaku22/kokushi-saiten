@@ -287,8 +287,8 @@ function updateLiveJudge(){
     </ul>
     <p class="note">※合否は全345問を解いた前提の判定です。一部だけ解いた回は、上の得点率を目安にしてください。</p>`;
 }
-// ---- 回次の選択（直近10回分＋その他の年度）----
-const ROUND_LATEST = 111, ROUND_COUNT = 10, ROUND_OTHER = "__other__";
+// ---- 回次の選択（第112回〜第102回＋その他の年度）----
+const ROUND_LATEST = 112, ROUND_COUNT = 11, ROUND_OTHER = "__other__";
 const roundSel = document.getElementById("in-round-sel"), roundText = document.getElementById("in-round");
 roundSel.innerHTML = '<option value="">選択してください</option>'
   + Array.from({length: ROUND_COUNT}, (_, i) => `<option>第${ROUND_LATEST - i}回</option>`).join("")
