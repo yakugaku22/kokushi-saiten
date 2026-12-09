@@ -4,7 +4,7 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChang
 import { getFirestore, doc, getDoc, setDoc, addDoc, getDocs, deleteDoc, collection, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-// ▼▼▼ kokushi-saiten2 の firebaseConfig をここに貼ってください（さっき控えたもの）▼▼▼
+// ▼▼▼ Firebase 設定（kokushi-saiten2）▼▼▼
 const firebaseConfig = {
   apiKey: "AIzaSyAs_jXllZQIVHVlijh_gmQmn3eoDfi2nZg",
   authDomain: "kokushi-saiten2.firebaseapp.com",
