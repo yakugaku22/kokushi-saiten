@@ -31,6 +31,12 @@ input[type=password],input[type=number],input[type=text],input[type=date] {
   width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:10px; font-size:15px;
   background:#f8fbff; color:var(--fg); transition:border-color .15s, box-shadow .15s;
 }
+select {
+  width:100%; padding:9px 34px 9px 11px; border:1px solid var(--line); border-radius:10px; font-size:15px; font-family:inherit;
+  color:var(--fg); background:#f8fbff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%232563eb' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 12px center;
+  -webkit-appearance:none; appearance:none; cursor:pointer;
+}
+select:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px rgba(59,130,246,0.18); background-color:#fff; }
 input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px rgba(59,130,246,0.18); background:#fff; }
 button { cursor:pointer; border:none; border-radius:10px; padding:11px 16px; font-size:15px; font-weight:600; font-family:inherit; }
 .btn-primary {

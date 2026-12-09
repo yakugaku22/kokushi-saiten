@@ -72,7 +72,10 @@
     <section class="card page" id="page-input">
       <h2>採点を記録する</h2>
       <div class="grid2">
-        <div><label>回次・名前</label><input type="text" id="in-round" placeholder="例：第110回"></div>
+        <div><label>回次</label>
+          <select id="in-round-sel"></select>
+          <input type="text" id="in-round" class="hidden" placeholder="例：第98回" style="margin-top:8px">
+        </div>
         <div><label>解いた日</label><input type="date" id="in-date"></div>
         <div><label>合格目標ライン（総得点％）</label><input type="number" id="in-target" value="65" min="0" max="100"></div>
         <div><label>禁忌肢を選んだ数</label><input type="number" id="in-kinshi" value="0" min="0"></div>

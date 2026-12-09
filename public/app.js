@@ -287,11 +287,25 @@ function updateLiveJudge(){
     </ul>
     <p class="note">※合否は全345問を解いた前提の判定です。一部だけ解いた回は、上の得点率を目安にしてください。</p>`;
 }
+// ---- 回次の選択（直近10回分＋その他の年度）----
+const ROUND_LATEST = 111, ROUND_COUNT = 10, ROUND_OTHER = "__other__";
+const roundSel = document.getElementById("in-round-sel"), roundText = document.getElementById("in-round");
+roundSel.innerHTML = '<option value="">選択してください</option>'
+  + Array.from({length: ROUND_COUNT}, (_, i) => `<option>第${ROUND_LATEST - i}回</option>`).join("")
+  + `<option value="${ROUND_OTHER}">その他の年度</option>`;
+roundSel.addEventListener("change", () => {
+  const other = roundSel.value === ROUND_OTHER;
+  roundText.classList.toggle("hidden", !other);
+  if (other) roundText.focus();
+});
+function getRound(){
+  return roundSel.value === ROUND_OTHER ? roundText.value.trim() : roundSel.value;
+}
 async function saveRecord(){
   const msg = document.getElementById("save-msg"); msg.className=""; msg.textContent="";
-  const round = document.getElementById("in-round").value.trim();
+  const round = getRound();
   const date = document.getElementById("in-date").value;
-  if (!round){ msg.className="msg err"; msg.textContent="回次・名前を入力してください。"; return; }
+  if (!round){ msg.className="msg err"; msg.textContent = roundSel.value === ROUND_OTHER ? "回次を入力してください。" : "回次を選んでください。"; return; }
   if (!date){ msg.className="msg err"; msg.textContent="解いた日を入力してください。"; return; }
   const payload = { round, date, target: num("in-target",65), kinshi: num("in-kinshi",0), scores: readScores() };
   try {
@@ -299,7 +313,7 @@ async function saveRecord(){
     await addDoc(collection(db,"users",currentUser.uid,"records"), { createdAt: serverTimestamp(), payload: blob });
     msg.className="msg ok"; msg.textContent="保存しました。";
     document.querySelectorAll("#score-body input").forEach(el=>el.value="");
-    document.getElementById("in-round").value="";
+    roundSel.value = ""; roundText.value = ""; roundText.classList.add("hidden");
     updateLiveJudge(); loadRecords();
   } catch(e){ msg.className="msg err"; msg.textContent="保存に失敗しました: " + e.message; }
 }
