@@ -1,0 +1,217 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
+  from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, addDoc, getDocs, deleteDoc, collection, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+// ▼▼▼ kokushi-saiten2 の firebaseConfig をここに貼ってください（さっき控えたもの）▼▼▼
+const firebaseConfig = {
+  apiKey: "AIzaSyAs_jXllZQIVHVlijh_gmQmn3eoDfi2nZg",
+  authDomain: "kokushi-saiten2.firebaseapp.com",
+  projectId: "kokushi-saiten2",
+  storageBucket: "kokushi-saiten2.firebasestorage.app",
+  messagingSenderId: "2804761846",
+  appId: "1:2804761846:web:338dc44dc7ee87eece18d7",
+  measurementId: "G-0GPTNBQPHM"
+};
+// ▲▲▲ ここまで ▲▲▲
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+let cryptoKey = null, currentUser = null;
+let tableBuilt = false, chartInstance = null, records = [];
+
+// 出題構成（必須の内訳は公的基準どおり）
+const SUBJECTS = ["物理・化学・生物","衛生","薬理","薬剤","病態・薬物治療","法規・制度・倫理","実務"];
+const KU = [["必須","hissu"],["理論","riron"],["実践","jissen"]];
+const COUNTS = {
+  必須: {"物理・化学・生物":15,"衛生":10,"薬理":15,"薬剤":15,"病態・薬物治療":15,"法規・制度・倫理":10,"実務":10},
+  理論: {"物理・化学・生物":30,"衛生":20,"薬理":15,"薬剤":15,"病態・薬物治療":15,"法規・制度・倫理":10,"実務":0},
+  実践: {"物理・化学・生物":15,"衛生":10,"薬理":10,"薬剤":10,"病態・薬物治療":10,"法規・制度・倫理":10,"実務":85},
+};
+
+const views = ["loading","login","setpass","unlock","main"];
+function show(name){ for (const v of views) document.getElementById("view-"+v).classList.toggle("hidden", v !== name); }
+function setWho(u){ for (const id of ["who1","who2","who3"]) document.getElementById(id).textContent = u ? u.email : ""; }
+
+// ---- 暗号ユーティリティ ----
+function bufToB64(buf){ return btoa(String.fromCharCode(...new Uint8Array(buf))); }
+function b64ToBuf(b64){ return Uint8Array.from(atob(b64), c => c.charCodeAt(0)); }
+async function deriveKey(passphrase, saltBuf){
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name:"PBKDF2", salt:saltBuf, iterations:250000, hash:"SHA-256" }, base, { name:"AES-GCM", length:256 }, false, ["encrypt","decrypt"]);
+}
+async function encryptJSON(obj){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({name:"AES-GCM", iv}, cryptoKey, new TextEncoder().encode(JSON.stringify(obj)));
+  return { iv: bufToB64(iv), ct: bufToB64(ct) };
+}
+async function decryptJSON(blob){
+  const data = await crypto.subtle.decrypt({name:"AES-GCM", iv: b64ToBuf(blob.iv)}, cryptoKey, b64ToBuf(blob.ct));
+  return JSON.parse(new TextDecoder().decode(data));
+}
+const VERIFY_TEXT = "kokushi-verify-ok";
+
+// ---- 認証 ----
+onAuthStateChanged(auth, async (user) => {
+  currentUser = user; cryptoKey = null; setWho(user);
+  if (!user){ show("login"); return; }
+  const snap = await getDoc(doc(db, "users", user.uid));
+  if (snap.exists() && snap.data().verifier) show("unlock");
+  else show("setpass");
+});
+document.getElementById("btn-login").onclick = async () => {
+  const msg = document.getElementById("login-msg"); msg.className=""; msg.textContent="";
+  try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+  catch(e){ msg.className="msg err"; msg.textContent = "ログインに失敗しました: " + e.message; }
+};
+for (const b of document.querySelectorAll(".btn-logout")) b.onclick = () => signOut(auth);
+
+document.getElementById("btn-setpass").onclick = async () => {
+  const msg = document.getElementById("setpass-msg");
+  const p1 = document.getElementById("pass1").value, p2 = document.getElementById("pass2").value;
+  msg.className=""; msg.textContent="";
+  if (p1.length < 8){ msg.className="msg err"; msg.textContent="8文字以上にしてください。"; return; }
+  if (p1 !== p2){ msg.className="msg err"; msg.textContent="2つの入力が一致しません。"; return; }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  cryptoKey = await deriveKey(p1, salt);
+  const verifier = await encryptJSON(VERIFY_TEXT);
+  await setDoc(doc(db, "users", currentUser.uid), { salt: bufToB64(salt), verifier, createdAt: serverTimestamp() });
+  enterMain();
+};
+document.getElementById("btn-unlock").onclick = async () => {
+  const msg = document.getElementById("unlock-msg");
+  const p = document.getElementById("pass-unlock").value; msg.className=""; msg.textContent="";
+  const d = (await getDoc(doc(db, "users", currentUser.uid))).data();
+  try {
+    cryptoKey = await deriveKey(p, b64ToBuf(d.salt));
+    if (await decryptJSON(d.verifier) !== VERIFY_TEXT) throw new Error("mismatch");
+    enterMain();
+  } catch(e){ cryptoKey = null; msg.className="msg err"; msg.textContent="パスフレーズが違います。"; }
+};
+
+// ---- メイン画面 ----
+function enterMain(){ show("main"); initMain(); }
+function initMain(){
+  if (!tableBuilt){
+    buildTable(); tableBuilt = true;
+    document.getElementById("score-body").addEventListener("input", updateLiveJudge);
+    document.getElementById("in-target").addEventListener("input", updateLiveJudge);
+    document.getElementById("in-kinshi").addEventListener("input", updateLiveJudge);
+    document.getElementById("btn-save").onclick = saveRecord;
+  }
+  const d = document.getElementById("in-date"); if (!d.value) d.value = new Date().toISOString().slice(0,10);
+  updateLiveJudge();
+  loadRecords();
+}
+function buildTable(){
+  const cell = (s, kuJa, kuLat, i) => {
+    const q = COUNTS[kuJa][s];
+    return q === 0 ? '<td class="muted">—</td>'
+      : `<td><input type="number" id="sc_${kuLat}_${i}" min="0" max="${q}" placeholder="0"><span class="den">/${q}</span></td>`;
+  };
+  document.getElementById("score-body").innerHTML =
+    SUBJECTS.map((s,i)=>`<tr><th class="subj">${s}</th>${cell(s,"必須","hissu",i)}${cell(s,"理論","riron",i)}${cell(s,"実践","jissen",i)}</tr>`).join("")
+    + `<tr class="total-row"><th>計</th><td>90</td><td>105</td><td>150</td></tr>`;
+}
+function num(id, def){ const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? def : v; }
+function readScores(){
+  const scores = {必須:{},理論:{},実践:{}};
+  for (const [kuJa,kuLat] of KU) for (let i=0;i<SUBJECTS.length;i++){
+    const q = COUNTS[kuJa][SUBJECTS[i]];
+    if (q === 0){ scores[kuJa][SUBJECTS[i]] = 0; continue; }
+    const v = parseInt(document.getElementById(`sc_${kuLat}_${i}`).value || "0", 10);
+    scores[kuJa][SUBJECTS[i]] = isNaN(v) ? 0 : Math.max(0, Math.min(v, q));
+  }
+  return scores;
+}
+function judge(scores, targetPct, kinshi){
+  let totalCorrect=0, totalQ=0;
+  for (const ku of ["必須","理論","実践"]) for (const s of SUBJECTS){ totalCorrect += scores[ku][s]||0; totalQ += COUNTS[ku][s]; }
+  const totalPct = totalCorrect/totalQ*100;
+  let hisCorrect=0, hisQ=0; const subjectFail=[];
+  for (const s of SUBJECTS){ const c = scores.必須[s]||0, q = COUNTS.必須[s]; hisCorrect+=c; hisQ+=q; if (c < Math.ceil(q*0.3)) subjectFail.push(s); }
+  const hisPct = hisCorrect/hisQ*100;
+  const hisOverall = hisCorrect >= Math.ceil(hisQ*0.7);
+  const hisPass = hisOverall && subjectFail.length===0;
+  const totalPass = totalPct >= targetPct;
+  const kinshiPass = (kinshi||0) <= 2;
+  return { totalCorrect,totalQ,totalPct,hisCorrect,hisQ,hisPct,hisOverall,subjectFail,hisPass,totalPass,kinshiPass, pass: hisPass && totalPass && kinshiPass };
+}
+function updateLiveJudge(){
+  const j = judge(readScores(), num("in-target",65), num("in-kinshi",0));
+  const target = num("in-target",65), kinshi = num("in-kinshi",0);
+  const badge = j.pass ? '<span class="badge pass">合格ライン到達</span>' : '<span class="badge fail">まだ届いていません</span>';
+  const failLine = j.subjectFail.length ? `<li><span class="ng">必須の足切り未達：${j.subjectFail.join("、")}</span></li>` : '<li>必須の各科目30%：<span class="ok">クリア</span></li>';
+  document.getElementById("live-judge").innerHTML = `
+    ${badge}
+    <ul class="judge-list">
+      <li>総得点：${j.totalCorrect} / ${j.totalQ}（${j.totalPct.toFixed(1)}％／目標${target}％）${j.totalPass?'<span class="ok">OK</span>':'<span class="ng">未達</span>'}</li>
+      <li>必須：${j.hisCorrect} / ${j.hisQ}（${j.hisPct.toFixed(1)}％／70%=63問）${j.hisOverall?'<span class="ok">OK</span>':'<span class="ng">未達</span>'}</li>
+      ${failLine}
+      <li>禁忌肢：${kinshi}問 ${j.kinshiPass?'<span class="ok">OK</span>':'<span class="ng">3問以上は不合格</span>'}</li>
+    </ul>
+    <p class="note">※合否は全345問を解いた前提の判定です。一部だけ解いた回は、上の得点率を目安にしてください。</p>`;
+}
+async function saveRecord(){
+  const msg = document.getElementById("save-msg"); msg.className=""; msg.textContent="";
+  const round = document.getElementById("in-round").value.trim();
+  const date = document.getElementById("in-date").value;
+  if (!round){ msg.className="msg err"; msg.textContent="回次・名前を入力してください。"; return; }
+  if (!date){ msg.className="msg err"; msg.textContent="解いた日を入力してください。"; return; }
+  const payload = { round, date, target: num("in-target",65), kinshi: num("in-kinshi",0), scores: readScores() };
+  try {
+    const blob = await encryptJSON(payload);
+    await addDoc(collection(db,"users",currentUser.uid,"records"), { createdAt: serverTimestamp(), payload: blob });
+    msg.className="msg ok"; msg.textContent="保存しました。";
+    document.querySelectorAll("#score-body input").forEach(el=>el.value="");
+    document.getElementById("in-round").value="";
+    updateLiveJudge(); loadRecords();
+  } catch(e){ msg.className="msg err"; msg.textContent="保存に失敗しました: " + e.message; }
+}
+async function loadRecords(){
+  const snap = await getDocs(collection(db,"users",currentUser.uid,"records"));
+  records = [];
+  for (const dd of snap.docs){ try { records.push({ id: dd.id, ...(await decryptJSON(dd.data().payload)) }); } catch(e){} }
+  records.sort((a,b)=>(a.date||"").localeCompare(b.date||""));
+  renderChart(); renderList();
+}
+function esc(s){ return (s||"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function renderList(){
+  const el = document.getElementById("record-list");
+  if (!records.length){ el.innerHTML = '<p class="note">まだ記録がありません。</p>'; return; }
+  el.innerHTML = [...records].reverse().map(r=>{
+    const j = judge(r.scores, r.target??65, r.kinshi??0);
+    const badge = j.pass ? '<span class="badge pass">合格</span>' : '<span class="badge fail">未達</span>';
+    return `<div class="rec">
+      <div class="rec-main"><strong>${esc(r.round)}</strong><span class="rec-date">${esc(r.date)}</span></div>
+      <div class="rec-score">総得点 ${j.totalPct.toFixed(1)}％ ・ 必須 ${j.hisPct.toFixed(1)}％ ${badge}</div>
+      <button class="btn-ghost del" data-id="${r.id}">削除</button>
+    </div>`;
+  }).join("");
+  el.querySelectorAll(".del").forEach(b=> b.onclick = ()=>delRecord(b.dataset.id));
+}
+async function delRecord(id){
+  if (!confirm("この記録を削除しますか？")) return;
+  await deleteDoc(doc(db,"users",currentUser.uid,"records",id));
+  loadRecords();
+}
+function renderChart(){
+  const empty = document.getElementById("chart-empty"), canvas = document.getElementById("chart");
+  if (!records.length){ empty.style.display="block"; canvas.style.display="none"; if (chartInstance){ chartInstance.destroy(); chartInstance=null; } return; }
+  empty.style.display="none"; canvas.style.display="block";
+  const labels = records.map(r=>r.date);
+  const totalData = records.map(r=>+judge(r.scores, r.target??65, r.kinshi??0).totalPct.toFixed(1));
+  const hisData = records.map(r=>+judge(r.scores, r.target??65, r.kinshi??0).hisPct.toFixed(1));
+  if (chartInstance) chartInstance.destroy();
+  chartInstance = new Chart(canvas, {
+    type:"line",
+    data:{ labels, datasets:[
+      { label:"総得点率(%)", data:totalData, borderColor:"#2563eb", backgroundColor:"#2563eb", tension:0.2 },
+      { label:"必須得点率(%)", data:hisData, borderColor:"#16a34a", backgroundColor:"#16a34a", tension:0.2 }
+    ]},
+    options:{ scales:{ y:{ min:0, max:100, title:{ display:true, text:"得点率 %" } } }, plugins:{ legend:{ position:"bottom" } } }
+  });
+}

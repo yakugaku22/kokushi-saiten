@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>薬剤師国家試験 採点記録</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <h1>薬剤師国家試験 採点記録</h1>
+  <p class="sub">過去問を分野別に自己採点して、成績の推移を記録するアプリです。</p>
+
+  <div id="view-loading" class="card">読み込み中…</div>
+
+  <div id="view-login" class="card hidden">
+    <p>Googleアカウントでログインしてください。</p>
+    <button id="btn-login" class="btn-google">Googleでログイン</button>
+    <div id="login-msg"></div>
+  </div>
+
+  <div id="view-setpass" class="card hidden">
+    <div class="topbar"><span id="who1"></span><button class="btn-ghost btn-logout">ログアウト</button></div>
+    <p><strong>暗号化パスフレーズを設定します</strong></p>
+    <p class="note">成績データはこのパスフレーズで暗号化して保存します。管理者でも中身は読めません。<strong>忘れると復元できません</strong>ので、必ず控えてください。</p>
+    <label>パスフレーズ（8文字以上）</label>
+    <input type="password" id="pass1" autocomplete="new-password">
+    <label>もう一度入力</label>
+    <input type="password" id="pass2" autocomplete="new-password">
+    <div class="spacer"></div>
+    <button id="btn-setpass" class="btn-primary">設定する</button>
+    <div id="setpass-msg"></div>
+  </div>
+
+  <div id="view-unlock" class="card hidden">
+    <div class="topbar"><span id="who2"></span><button class="btn-ghost btn-logout">ログアウト</button></div>
+    <p><strong>パスフレーズを入力してください</strong></p>
+    <label>パスフレーズ</label>
+    <input type="password" id="pass-unlock" autocomplete="current-password">
+    <div class="spacer"></div>
+    <button id="btn-unlock" class="btn-primary">ロックを解除</button>
+    <div id="unlock-msg"></div>
+  </div>
+
+  <div id="view-main" class="hidden">
+    <div class="card">
+      <div class="topbar"><span id="who3"></span><button class="btn-ghost btn-logout">ログアウト</button></div>
+      <h2>採点を記録する</h2>
+      <div class="grid2">
+        <div><label>回次・名前</label><input type="text" id="in-round" placeholder="例：第110回"></div>
+        <div><label>解いた日</label><input type="date" id="in-date"></div>
+        <div><label>合格目標ライン（総得点％）</label><input type="number" id="in-target" value="65" min="0" max="100"></div>
+        <div><label>禁忌肢を選んだ数</label><input type="number" id="in-kinshi" value="0" min="0"></div>
+      </div>
+      <div class="table-wrap">
+        <table id="score-table">
+          <thead><tr><th>科目</th><th>必須</th><th>理論</th><th>実践</th></tr></thead>
+          <tbody id="score-body"></tbody>
+        </table>
+      </div>
+      <div id="live-judge" class="judge"></div>
+      <button id="btn-save" class="btn-primary">この回を保存する</button>
+      <div id="save-msg"></div>
+    </div>
+
+    <div class="card">
+      <h2>成績の推移</h2>
+      <p class="note" id="chart-empty">まだ記録がありません。1件保存するとグラフが出ます。</p>
+      <canvas id="chart" height="220"></canvas>
+    </div>
+
+    <div class="card">
+      <h2>記録一覧</h2>
+      <div id="record-list"></div>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
