@@ -149,6 +149,7 @@ function readScores(){
   return scores;
 }
 function judge(scores, targetPct, kinshi){
+  scores = { 必須:{}, 理論:{}, 実践:{}, ...(scores || {}) };
   let totalCorrect=0, totalQ=0;
   for (const ku of ["必須","理論","実践"]) for (const s of SUBJECTS){ totalCorrect += scores[ku][s]||0; totalQ += COUNTS[ku][s]; }
   const totalPct = totalCorrect/totalQ*100;
@@ -195,7 +196,10 @@ async function saveRecord(){
 async function loadRecords(){
   const snap = await getDocs(collection(db,"users",currentUser.uid,"records"));
   records = [];
-  for (const dd of snap.docs){ try { records.push({ id: dd.id, ...(await decryptJSON(dd.data().payload)) }); } catch(e){} }
+  for (const dd of snap.docs){ try {
+    const p = await decryptJSON(dd.data().payload);
+    if (p && p.scores) records.push({ id: dd.id, ...p });
+  } catch(e){} }
   records.sort((a,b)=>(a.date||"").localeCompare(b.date||""));
   renderChart(); renderList();
 }
