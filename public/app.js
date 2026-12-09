@@ -57,13 +57,54 @@ async function decryptJSON(blob){
 }
 const VERIFY_TEXT = "kokushi-verify-ok";
 
+// ---- 端末への鍵の記憶（IndexedDB に非抽出の CryptoKey をそのまま保存）----
+function openKeyDB(){
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("kokushi-key", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("keys");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function keyStore(mode, fn){
+  const kdb = await openKeyDB();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = kdb.transaction("keys", mode);
+      const req = fn(tx.objectStore("keys"));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  } finally { kdb.close(); }
+}
+const saveKey = (uid, key) => keyStore("readwrite", st => st.put(key, uid));
+const loadKey = (uid) => keyStore("readonly", st => st.get(uid));
+const clearKey = (uid) => keyStore("readwrite", st => st.delete(uid));
+// 記憶に失敗しても（プライベートモード等）アプリ自体は続行する
+async function rememberKey(uid, key){ try { await saveKey(uid, key); } catch(e){ console.warn("鍵の記憶に失敗:", e); } }
+
 // ---- 認証 ----
 onAuthStateChanged(auth, async (user) => {
   currentUser = user; cryptoKey = null; setWho(user);
   if (!user){ show("login"); return; }
   const snap = await getDoc(doc(db, "users", user.uid));
-  if (snap.exists() && snap.data().verifier) show("unlock");
-  else show("setpass");
+  if (currentUser !== user) return; // 待っている間にログアウト等で別ユーザーに変わった
+  if (!(snap.exists() && snap.data().verifier)){ show("setpass"); return; }
+  // 端末に記憶した鍵があれば、verifier で検証してから解除画面をスキップする
+  let saved;
+  try { saved = await loadKey(user.uid); } catch(e){ saved = undefined; }
+  if (currentUser !== user) return;
+  if (saved){
+    cryptoKey = saved;
+    let ok = false;
+    try { ok = (await decryptJSON(snap.data().verifier)) === VERIFY_TEXT; } catch(e){}
+    if (currentUser !== user) return;
+    if (ok){ enterMain(); return; }
+    cryptoKey = null;
+    try { await clearKey(user.uid); } catch(e){}
+    if (currentUser !== user) return;
+  }
+  show("unlock");
 });
 document.getElementById("btn-login").onclick = async () => {
   const msg = document.getElementById("login-msg"); msg.className=""; msg.textContent="";
@@ -82,6 +123,7 @@ document.getElementById("btn-setpass").onclick = async () => {
   cryptoKey = await deriveKey(p1, salt);
   const verifier = await encryptJSON(VERIFY_TEXT);
   await setDoc(doc(db, "users", currentUser.uid), { salt: bufToB64(salt), verifier, createdAt: serverTimestamp() });
+  await rememberKey(currentUser.uid, cryptoKey);
   enterMain();
 };
 document.getElementById("btn-unlock").onclick = async () => {
@@ -91,8 +133,9 @@ document.getElementById("btn-unlock").onclick = async () => {
   try {
     cryptoKey = await deriveKey(p, b64ToBuf(d.salt));
     if (await decryptJSON(d.verifier) !== VERIFY_TEXT) throw new Error("mismatch");
-    enterMain();
-  } catch(e){ cryptoKey = null; msg.className="msg err"; msg.textContent="パスフレーズが違います。"; }
+  } catch(e){ cryptoKey = null; msg.className="msg err"; msg.textContent="パスフレーズが違います。"; return; }
+  await rememberKey(currentUser.uid, cryptoKey);
+  enterMain();
 };
 
 // ---- ハンバーガーメニュー ----
