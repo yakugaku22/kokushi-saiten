@@ -112,6 +112,31 @@ button { cursor:pointer; border:none; border-radius:10px; padding:11px 16px; fon
 .nav-item:hover { background:var(--accent-soft); }
 .nav-item.active { background:linear-gradient(135deg,#60a5fa,#3b82f6); color:#fff; box-shadow:0 4px 12px rgba(59,130,246,0.25); }
 .nav-ico { width:22px; text-align:center; }
+.drawer-mode { font-size:11px; letter-spacing:0.08em; color:var(--muted); font-weight:700; padding:10px 12px 2px; }
+.drawer-sep { height:1px; background:var(--line); margin:6px 4px; }
+body:not(.has-mode) .mode-only { display:none; }
+.mode-chip {
+  display:inline-block; font-size:11px; font-weight:700; color:var(--accent-dark); background:var(--accent-soft);
+  border:1px solid #cfe2fb; border-radius:999px; padding:2px 10px; margin-bottom:8px;
+}
+
+/* ホーム（記録の選択） */
+.home-lead { font-size:15px; font-weight:700; color:#1e40af; margin:4px 4px 12px; }
+.home-card {
+  display:flex; align-items:center; gap:14px; width:100%; text-align:left; margin-bottom:14px;
+  background:#fff; color:var(--fg); border:1px solid var(--line); border-radius:18px; padding:18px 16px;
+  box-shadow:var(--shadow); transition:transform .1s, box-shadow .15s, border-color .15s;
+}
+.home-card:hover { border-color:#bcd7f7; box-shadow:0 6px 20px rgba(59,130,246,0.16); }
+.home-card:active { transform:translateY(1px); }
+.home-ico {
+  flex:none; width:52px; height:52px; border-radius:14px; display:grid; place-items:center; font-size:26px;
+  background:linear-gradient(135deg,#e0efff,#f0f7ff);
+}
+.home-text { flex:1; display:flex; flex-direction:column; gap:2px; }
+.home-text strong { font-size:16px; color:#1e40af; }
+.home-text small { font-size:12px; color:var(--muted); font-weight:500; }
+.home-arrow { font-size:26px; color:#93c5fd; line-height:1; }
 .drawer-foot { margin-top:auto; padding:12px 8px 0; border-top:1px solid var(--line); }
 .drawer-foot .btn-ghost { width:100%; padding:9px 12px; }
 

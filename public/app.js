@@ -159,7 +159,7 @@ document.getElementById("btn-forgot").onclick = async () => {
     }
     await deleteDoc(doc(db,"users",uid)); // salt / verifier を削除
     try { await clearKey(uid); } catch(e){}
-    cryptoKey = null; records = [];
+    cryptoKey = null; records = []; allRecords = [];
     for (const id of ["pass1","pass2","pass-unlock"]) document.getElementById(id).value = "";
     const sm = document.getElementById("setpass-msg");
     sm.className="msg ok"; sm.textContent="古いデータを削除しました。新しいパスフレーズを設定してください。";
@@ -206,7 +206,7 @@ document.getElementById("btn-changepass").onclick = async () => {
 };
 
 // ---- ハンバーガーメニュー ----
-const PAGES = { input:"採点を記録する", chart:"成績の推移", list:"記録一覧", pass:"パスフレーズを変更" };
+const PAGES = { home:"ホーム", input:"採点を記録する", chart:"成績の推移", list:"記録一覧", pass:"パスフレーズを変更" };
 const drawer = document.getElementById("drawer"), overlay = document.getElementById("drawer-overlay"), menuBtn = document.getElementById("btn-menu");
 function setMenu(open){
   document.body.classList.toggle("menu-open", open);
@@ -224,7 +224,30 @@ function showPage(name){
 for (const b of document.querySelectorAll(".nav-item")) b.onclick = () => showPage(b.dataset.page);
 
 // ---- メイン画面 ----
-function enterMain(){ show("main"); showPage("input"); initMain(); }
+function enterMain(){ setMode(null); show("main"); showPage("home"); initMain(); }
+
+// ---- 記録の種類（過去問 / 模擬試験）----
+const MODES = {
+  kako:  { label:"過去問の採点記録", otherLabel:"その他の年度", placeholder:"例：第98回", what:"回次",
+           options: Array.from({length: 11}, (_, i) => `第${112 - i}回`) },
+  moshi: { label:"模擬試験の記録", otherLabel:"その他の模擬試験", placeholder:"例：第6回国家試験対策模擬試験", what:"模擬試験",
+           options: ["第1回国家試験対策模擬試験","第2回国家試験対策模擬試験①","第2回国家試験対策模擬試験②",
+                     "第3回国家試験対策模擬試験","第4回国家試験対策模擬試験","第5回国家試験対策模擬試験"] },
+};
+let mode = null, allRecords = [];
+const kindOf = r => r.kind === "moshi" ? "moshi" : "kako"; // kind のない古い記録は過去問扱い
+function setMode(m){
+  mode = m;
+  document.body.classList.toggle("has-mode", !!m);
+  const label = m ? MODES[m].label : "";
+  document.getElementById("drawer-mode").textContent = label;
+  for (const el of document.querySelectorAll(".mode-chip")) el.textContent = label;
+  if (!m) return;
+  buildRoundOptions();
+  records = allRecords.filter(r => kindOf(r) === m);
+  renderChart(); renderList();
+}
+for (const b of document.querySelectorAll(".home-card")) b.onclick = () => { setMode(b.dataset.mode); showPage("input"); };
 function initMain(){
   if (!tableBuilt){
     buildTable(); tableBuilt = true;
@@ -287,12 +310,17 @@ function updateLiveJudge(){
     </ul>
     <p class="note">※合否は全345問を解いた前提の判定です。一部だけ解いた回は、上の得点率を目安にしてください。</p>`;
 }
-// ---- 回次の選択（第112回〜第102回＋その他の年度）----
-const ROUND_LATEST = 112, ROUND_COUNT = 11, ROUND_OTHER = "__other__";
+// ---- 回次の選択（記録の種類ごとの選択肢＋その他）----
+const ROUND_OTHER = "__other__";
 const roundSel = document.getElementById("in-round-sel"), roundText = document.getElementById("in-round");
-roundSel.innerHTML = '<option value="">選択してください</option>'
-  + Array.from({length: ROUND_COUNT}, (_, i) => `<option>第${ROUND_LATEST - i}回</option>`).join("")
-  + `<option value="${ROUND_OTHER}">その他の年度</option>`;
+function buildRoundOptions(){
+  const m = MODES[mode];
+  roundSel.innerHTML = '<option value="">選択してください</option>'
+    + m.options.map(o => `<option>${esc(o)}</option>`).join("")
+    + `<option value="${ROUND_OTHER}">${esc(m.otherLabel)}</option>`;
+  roundText.placeholder = m.placeholder; roundText.value = ""; roundText.classList.add("hidden");
+  roundSel.closest("div").querySelector("label").textContent = m.what;
+}
 roundSel.addEventListener("change", () => {
   const other = roundSel.value === ROUND_OTHER;
   roundText.classList.toggle("hidden", !other);
@@ -305,9 +333,9 @@ async function saveRecord(){
   const msg = document.getElementById("save-msg"); msg.className=""; msg.textContent="";
   const round = getRound();
   const date = document.getElementById("in-date").value;
-  if (!round){ msg.className="msg err"; msg.textContent = roundSel.value === ROUND_OTHER ? "回次を入力してください。" : "回次を選んでください。"; return; }
+  if (!round){ msg.className="msg err"; msg.textContent = MODES[mode].what + (roundSel.value === ROUND_OTHER ? "を入力してください。" : "を選んでください。"); return; }
   if (!date){ msg.className="msg err"; msg.textContent="解いた日を入力してください。"; return; }
-  const payload = { round, date, target: num("in-target",65), kinshi: num("in-kinshi",0), scores: readScores() };
+  const payload = { kind: mode, round, date, target: num("in-target",65), kinshi: num("in-kinshi",0), scores: readScores() };
   try {
     const blob = await encryptJSON(payload);
     await addDoc(collection(db,"users",currentUser.uid,"records"), { createdAt: serverTimestamp(), payload: blob });
@@ -319,12 +347,13 @@ async function saveRecord(){
 }
 async function loadRecords(){
   const snap = await getDocs(collection(db,"users",currentUser.uid,"records"));
-  records = [];
+  allRecords = [];
   for (const dd of snap.docs){ try {
     const p = await decryptJSON(dd.data().payload);
-    if (p && p.scores) records.push({ id: dd.id, ...p });
+    if (p && p.scores) allRecords.push({ id: dd.id, ...p });
   } catch(e){} }
-  records.sort((a,b)=>(a.date||"").localeCompare(b.date||""));
+  allRecords.sort((a,b)=>(a.date||"").localeCompare(b.date||""));
+  records = mode ? allRecords.filter(r => kindOf(r) === mode) : [];
   renderChart(); renderList();
 }
 function esc(s){ return (s||"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }

@@ -62,19 +62,37 @@
         <div class="drawer-welcome" id="welcome"></div>
         <div class="drawer-who" id="who3"></div>
       </div>
-      <button class="nav-item active" data-page="input"><span class="nav-ico">✎</span>採点を記録する</button>
-      <button class="nav-item" data-page="chart"><span class="nav-ico">📈</span>成績の推移</button>
-      <button class="nav-item" data-page="list"><span class="nav-ico">☰</span>記録一覧</button>
+      <button class="nav-item active" data-page="home"><span class="nav-ico">🏠</span>ホーム（記録の切り替え）</button>
+      <div class="drawer-mode mode-only" id="drawer-mode"></div>
+      <button class="nav-item mode-only" data-page="input"><span class="nav-ico">✎</span>採点を記録する</button>
+      <button class="nav-item mode-only" data-page="chart"><span class="nav-ico">📈</span>成績の推移</button>
+      <button class="nav-item mode-only" data-page="list"><span class="nav-ico">☰</span>記録一覧</button>
+      <div class="drawer-sep"></div>
       <button class="nav-item" data-page="pass"><span class="nav-ico">🔑</span>パスフレーズを変更</button>
       <div class="drawer-foot"><button class="btn-ghost btn-logout">ログアウト</button></div>
     </nav>
 
-    <section class="card page" id="page-input">
+    <section class="page" id="page-home">
+      <p class="home-lead">どちらの記録をつけますか？</p>
+      <button class="home-card" data-mode="kako">
+        <span class="home-ico">📘</span>
+        <span class="home-text"><strong>過去問の採点記録</strong><small>薬剤師国家試験の過去問（第112回〜第102回ほか）を自己採点</small></span>
+        <span class="home-arrow">›</span>
+      </button>
+      <button class="home-card" data-mode="moshi">
+        <span class="home-ico">📝</span>
+        <span class="home-text"><strong>模擬試験の記録</strong><small>国家試験対策模擬試験の結果を記録</small></span>
+        <span class="home-arrow">›</span>
+      </button>
+    </section>
+
+    <section class="card page hidden" id="page-input">
+      <div class="mode-chip"></div>
       <h2>採点を記録する</h2>
       <div class="grid2">
         <div><label>回次</label>
           <select id="in-round-sel"></select>
-          <input type="text" id="in-round" class="hidden" placeholder="例：第98回" style="margin-top:8px">
+          <input type="text" id="in-round" class="hidden" style="margin-top:8px">
         </div>
         <div><label>解いた日</label><input type="date" id="in-date"></div>
         <div><label>合格目標ライン（総得点％）</label><input type="number" id="in-target" value="65" min="0" max="100"></div>
@@ -92,12 +110,14 @@
     </section>
 
     <section class="card page hidden" id="page-chart">
+      <div class="mode-chip"></div>
       <h2>成績の推移</h2>
       <p class="note" id="chart-empty">まだ記録がありません。1件保存するとグラフが出ます。</p>
       <canvas id="chart" height="220"></canvas>
     </section>
 
     <section class="card page hidden" id="page-list">
+      <div class="mode-chip"></div>
       <h2>記録一覧</h2>
       <div id="record-list"></div>
     </section>
