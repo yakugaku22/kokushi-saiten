@@ -400,7 +400,8 @@ const subjSel = document.getElementById("subj-rec"), cmpSel = document.getElemen
 subjSel.onchange = cmpSel.onchange = renderSubject;
 const hasDetail = r => r && r.scores && r.scores.必須 && r.scores.必須.物理 !== undefined;
 function subjectRates(r, detail){
-  const names = detail ? [...PCB_SUBS, ...SUBJECTS.slice(1)] : SUBJECTS;
+  // 内訳がある記録は「物理・化学・生物（計）」と、その下に物理・化学・生物をそれぞれ並べる
+  const names = detail ? [PCB, ...PCB_SUBS, ...SUBJECTS.slice(1)] : SUBJECTS;
   return names.map(name => {
     let c = 0, q = 0;
     for (const ku of ["必須","理論","実践"]){
@@ -408,7 +409,10 @@ function subjectRates(r, detail){
       c += (r.scores?.[ku]?.[name]) || 0;
       q += isSub ? SUB_COUNTS[ku][name] : COUNTS[ku][name];
     }
-    return { name, c, q, pct: q ? c / q * 100 : 0 };
+    const isSub = PCB_SUBS.includes(name);
+    const label = isSub ? `└ ${name}` : (name === PCB && detail ? `${PCB}（計）` : name);
+    // 得意・苦手のまとめでは、内訳があるときは（計）を除いて二重に数えないようにする
+    return { name, label, sub: isSub, inSummary: !(detail && name === PCB), c, q, pct: q ? c / q * 100 : 0 };
   });
 }
 const recLabel = (r, i) => `${i + 1}回目 ${r.round || ""}（${r.date || ""}）`;
@@ -435,9 +439,11 @@ function renderSubject(){
   canvas.parentElement.style.height = (60 + rates.length * (cmpRates ? 34 : 26)) + "px";
   subjChart = new Chart(canvas, {
     type:"bar",
-    data:{ labels: rates.map(x => x.name), datasets },
+    data:{ labels: rates.map(x => x.label), datasets },
     options:{ indexAxis:"y", maintainAspectRatio:false,
-      scales:{ x:{ min:0, max:100, title:{ display:true, text:"正答率 %" }, grid:{ color:"#e0ecfb" } }, y:{ grid:{ display:false } } },
+      scales:{ x:{ min:0, max:100, title:{ display:true, text:"正答率 %" }, grid:{ color:"#e0ecfb" } },
+               y:{ grid:{ display:false }, ticks:{ color: ctx => rates[ctx.index]?.sub ? "#5b7394" : "#1e3a5f",
+                   font: ctx => ({ weight: rates[ctx.index]?.sub ? "normal" : "bold" }) } } },
       plugins:{ legend:{ display: !!cmpRates, position:"bottom" },
         tooltip:{ callbacks:{ label: ctx => {
           const src = ctx.datasetIndex === datasets.length - 1 ? rates : cmpRates;
@@ -445,11 +451,12 @@ function renderSubject(){
         } } } } }
   });
   // 得意・苦手のまとめ
-  const sorted = [...rates].sort((a, b) => b.pct - a.pct);
+  const sorted = rates.filter(x => x.inSummary).sort((a, b) => b.pct - a.pct);
   const list = xs => xs.map(x => `${x.name} ${x.pct.toFixed(0)}％`).join("、");
   let html = `<p><span class="ok">得意</span>：${list(sorted.slice(0, 2))}</p><p><span class="ng">苦手</span>：${list(sorted.slice(-2).reverse())}</p>`;
   if (cmpRates){
-    const diff = rates.map((x, i) => ({ name: x.name, d: x.pct - cmpRates[i].pct })).sort((a, b) => b.d - a.d);
+    const diff = rates.map((x, i) => ({ name: x.name, inSummary: x.inSummary, d: x.pct - cmpRates[i].pct }))
+      .filter(x => x.inSummary).sort((a, b) => b.d - a.d);
     const up = diff.filter(x => x.d > 0).slice(0, 3), down = diff.filter(x => x.d < 0).reverse().slice(0, 3);
     if (up.length) html += `<p>伸びた科目：${up.map(x => `${x.name}（+${x.d.toFixed(0)}pt）`).join("、")}</p>`;
     if (down.length) html += `<p>下がった科目：${down.map(x => `${x.name}（${x.d.toFixed(0)}pt）`).join("、")}</p>`;
