@@ -31,6 +31,13 @@ const COUNTS = {
   理論: {"物理・化学・生物":30,"衛生":20,"薬理":15,"薬剤":15,"病態・薬物治療":15,"法規・制度・倫理":10,"実務":0},
   実践: {"物理・化学・生物":15,"衛生":10,"薬理":10,"薬剤":10,"病態・薬物治療":10,"法規・制度・倫理":10,"実務":85},
 };
+// 物理・化学・生物の内訳（入力は内訳ごと、「物理・化学・生物」にはその合計を保存する）
+const PCB = "物理・化学・生物", PCB_SUBS = ["物理","化学","生物"];
+const SUB_COUNTS = {
+  必須: {物理:5, 化学:5, 生物:5},
+  理論: {物理:10, 化学:10, 生物:10},
+  実践: {物理:5, 化学:5, 生物:5},
+};
 
 const views = ["loading","login","setpass","unlock","main"];
 function show(name){
@@ -218,7 +225,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") setMenu(fals
 function showPage(name){
   for (const k of Object.keys(PAGES)) document.getElementById("page-"+k).classList.toggle("hidden", k !== name);
   for (const b of document.querySelectorAll(".nav-item")) b.classList.toggle("active", b.dataset.page === name);
-  if (name === "chart" && chartInstance) chartInstance.resize();
+  if (name === "chart"){ if (chartInstance) chartInstance.resize(); renderSubject(); }
   setMenu(false); window.scrollTo(0,0);
 }
 for (const b of document.querySelectorAll(".nav-item")) b.onclick = () => showPage(b.dataset.page);
@@ -261,19 +268,28 @@ function initMain(){
   loadRecords();
 }
 function buildTable(){
-  const cell = (s, kuJa, kuLat, i) => {
-    const q = COUNTS[kuJa][s];
-    return q === 0 ? '<td class="muted">—</td>'
-      : `<td><input type="number" id="sc_${kuLat}_${i}" min="0" max="${q}" placeholder="0"><span class="den">/${q}</span></td>`;
+  const input = (id, q) => q === 0 ? '<td class="muted">—</td>'
+    : `<td><input type="number" id="${id}" min="0" max="${q}" placeholder="0"><span class="den">/${q}</span></td>`;
+  const row = (s, i) => {
+    if (s !== PCB) return `<tr><th class="subj">${s}</th>${KU.map(([ja,lat]) => input(`sc_${lat}_${i}`, COUNTS[ja][s])).join("")}</tr>`;
+    const head = `<tr class="group-row"><th class="subj">${s}<span class="auto">自動合計</span></th>`
+      + KU.map(([ja,lat]) => `<td><span id="sum_${lat}">0</span><span class="den">/${COUNTS[ja][s]}</span></td>`).join("") + "</tr>";
+    return head + PCB_SUBS.map((sub, k) =>
+      `<tr class="sub-row"><th class="subj">└ ${sub}</th>${KU.map(([ja,lat]) => input(`sc_${lat}_pcb${k}`, SUB_COUNTS[ja][sub])).join("")}</tr>`).join("");
   };
-  document.getElementById("score-body").innerHTML =
-    SUBJECTS.map((s,i)=>`<tr><th class="subj">${s}</th>${cell(s,"必須","hissu",i)}${cell(s,"理論","riron",i)}${cell(s,"実践","jissen",i)}</tr>`).join("")
+  document.getElementById("score-body").innerHTML = SUBJECTS.map(row).join("")
     + `<tr class="total-row"><th>計</th><td>90</td><td>105</td><td>150</td></tr>`;
 }
 function num(id, def){ const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? def : v; }
 function readScores(){
   const scores = {必須:{},理論:{},実践:{}};
+  const val = (id, q) => { const v = parseInt(document.getElementById(id).value || "0", 10); return isNaN(v) ? 0 : Math.max(0, Math.min(v, q)); };
   for (const [kuJa,kuLat] of KU) for (let i=0;i<SUBJECTS.length;i++){
+    if (SUBJECTS[i] === PCB){
+      let sum = 0;
+      PCB_SUBS.forEach((sub, k) => { const v = val(`sc_${kuLat}_pcb${k}`, SUB_COUNTS[kuJa][sub]); scores[kuJa][sub] = v; sum += v; });
+      scores[kuJa][PCB] = sum; continue;
+    }
     const q = COUNTS[kuJa][SUBJECTS[i]];
     if (q === 0){ scores[kuJa][SUBJECTS[i]] = 0; continue; }
     const v = parseInt(document.getElementById(`sc_${kuLat}_${i}`).value || "0", 10);
@@ -296,7 +312,9 @@ function judge(scores, targetPct, kinshi){
   return { totalCorrect,totalQ,totalPct,hisCorrect,hisQ,hisPct,hisOverall,subjectFail,hisPass,totalPass,kinshiPass, pass: hisPass && totalPass && kinshiPass };
 }
 function updateLiveJudge(){
-  const j = judge(readScores(), num("in-target",65), num("in-kinshi",0));
+  const sc = readScores();
+  for (const [ja,lat] of KU) document.getElementById("sum_"+lat).textContent = sc[ja][PCB];
+  const j = judge(sc, num("in-target",65), num("in-kinshi",0));
   const target = num("in-target",65), kinshi = num("in-kinshi",0);
   const badge = j.pass ? '<span class="badge pass">合格ライン到達</span>' : '<span class="badge fail">まだ届いていません</span>';
   const failLine = j.subjectFail.length ? `<li><span class="ng">必須の足切り未達：${j.subjectFail.join("、")}</span></li>` : '<li>必須の各科目30%：<span class="ok">クリア</span></li>';
@@ -376,7 +394,71 @@ async function delRecord(id){
   await deleteDoc(doc(db,"users",currentUser.uid,"records",id));
   loadRecords();
 }
+// ---- 科目別の正答率 ----
+let subjChart = null;
+const subjSel = document.getElementById("subj-rec"), cmpSel = document.getElementById("subj-cmp");
+subjSel.onchange = cmpSel.onchange = renderSubject;
+const hasDetail = r => r && r.scores && r.scores.必須 && r.scores.必須.物理 !== undefined;
+function subjectRates(r, detail){
+  const names = detail ? [...PCB_SUBS, ...SUBJECTS.slice(1)] : SUBJECTS;
+  return names.map(name => {
+    let c = 0, q = 0;
+    for (const ku of ["必須","理論","実践"]){
+      const isSub = PCB_SUBS.includes(name);
+      c += (r.scores?.[ku]?.[name]) || 0;
+      q += isSub ? SUB_COUNTS[ku][name] : COUNTS[ku][name];
+    }
+    return { name, c, q, pct: q ? c / q * 100 : 0 };
+  });
+}
+const recLabel = (r, i) => `${i + 1}回目 ${r.round || ""}（${r.date || ""}）`;
+function fillSubjSelects(){
+  const opts = records.map((r, i) => `<option value="${i}">${esc(recLabel(r, i))}</option>`).join("");
+  const prevRec = subjSel.value, prevCmp = cmpSel.value;
+  subjSel.innerHTML = opts;
+  cmpSel.innerHTML = '<option value="">比較しない</option>' + opts;
+  subjSel.value = prevRec !== "" && +prevRec < records.length ? prevRec : String(records.length - 1);
+  cmpSel.value = prevCmp !== "" && +prevCmp < records.length ? prevCmp : (records.length > 1 ? "0" : "");
+}
+function renderSubject(){
+  const box = document.getElementById("subj-box"), canvas = document.getElementById("subj-chart");
+  if (subjChart){ subjChart.destroy(); subjChart = null; }
+  if (!records.length){ box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  const r = records[+subjSel.value], cmp = cmpSel.value === "" ? null : records[+cmpSel.value];
+  const detail = hasDetail(r) && (!cmp || hasDetail(cmp));
+  const rates = subjectRates(r, detail), cmpRates = cmp ? subjectRates(cmp, detail) : null;
+  const colorOf = p => p >= 65 ? "#3b82f6" : p >= 50 ? "#f59e0b" : "#ef4444";
+  const datasets = [];
+  if (cmpRates) datasets.push({ label: recLabel(cmp, +cmpSel.value), data: cmpRates.map(x => +x.pct.toFixed(1)), backgroundColor:"#cbd5e1", borderRadius:6 });
+  datasets.push({ label: recLabel(r, +subjSel.value), data: rates.map(x => +x.pct.toFixed(1)), backgroundColor: rates.map(x => colorOf(x.pct)), borderRadius:6 });
+  canvas.parentElement.style.height = (60 + rates.length * (cmpRates ? 34 : 26)) + "px";
+  subjChart = new Chart(canvas, {
+    type:"bar",
+    data:{ labels: rates.map(x => x.name), datasets },
+    options:{ indexAxis:"y", maintainAspectRatio:false,
+      scales:{ x:{ min:0, max:100, title:{ display:true, text:"正答率 %" }, grid:{ color:"#e0ecfb" } }, y:{ grid:{ display:false } } },
+      plugins:{ legend:{ display: !!cmpRates, position:"bottom" },
+        tooltip:{ callbacks:{ label: ctx => {
+          const src = ctx.datasetIndex === datasets.length - 1 ? rates : cmpRates;
+          const x = src[ctx.dataIndex]; return ` ${x.c} / ${x.q}問（${x.pct.toFixed(1)}％）`;
+        } } } } }
+  });
+  // 得意・苦手のまとめ
+  const sorted = [...rates].sort((a, b) => b.pct - a.pct);
+  const list = xs => xs.map(x => `${x.name} ${x.pct.toFixed(0)}％`).join("、");
+  let html = `<p><span class="ok">得意</span>：${list(sorted.slice(0, 2))}</p><p><span class="ng">苦手</span>：${list(sorted.slice(-2).reverse())}</p>`;
+  if (cmpRates){
+    const diff = rates.map((x, i) => ({ name: x.name, d: x.pct - cmpRates[i].pct })).sort((a, b) => b.d - a.d);
+    const up = diff.filter(x => x.d > 0).slice(0, 3), down = diff.filter(x => x.d < 0).reverse().slice(0, 3);
+    if (up.length) html += `<p>伸びた科目：${up.map(x => `${x.name}（+${x.d.toFixed(0)}pt）`).join("、")}</p>`;
+    if (down.length) html += `<p>下がった科目：${down.map(x => `${x.name}（${x.d.toFixed(0)}pt）`).join("、")}</p>`;
+  }
+  if (!detail) html += '<p class="note">※物理・化学・生物の内訳がない記録（内訳入力の追加前に保存した記録）を含むため、まとめて表示しています。</p>';
+  document.getElementById("subj-summary").innerHTML = html;
+}
 function renderChart(){
+  fillSubjSelects(); renderSubject();
   const empty = document.getElementById("chart-empty"), canvas = document.getElementById("chart");
   if (!records.length){ empty.style.display="block"; canvas.style.display="none"; if (chartInstance){ chartInstance.destroy(); chartInstance=null; } return; }
   empty.style.display="none"; canvas.style.display="block";

@@ -151,6 +151,13 @@ body:not(.has-mode) .mode-only { display:none; }
 #score-table th.subj { text-align:left; white-space:nowrap; font-weight:600; }
 #score-table td.muted { color:#bfd3ea; }
 #score-table input { width:58px; padding:5px; text-align:center; }
+#score-table .group-row th, #score-table .group-row td { background:#eef6ff; font-weight:700; color:#1e40af; }
+#score-table .auto { display:block; font-size:10px; font-weight:600; color:var(--muted); }
+#score-table .sub-row th.subj { padding-left:18px; font-weight:500; color:var(--muted); }
+.subj-legend { font-size:11px; color:var(--muted); margin:0 0 8px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.subj-legend .dot { display:inline-block; width:10px; height:10px; border-radius:3px; margin-left:6px; }
+.subj-summary { background:var(--accent-soft); border:1px solid #cfe2fb; border-radius:12px; padding:10px 14px; margin-top:12px; font-size:14px; }
+.subj-summary p { margin:4px 0; }
 .den { color:var(--muted); font-size:12px; margin-left:2px; }
 .total-row td,.total-row th { background:var(--accent-soft) !important; color:var(--muted); font-weight:600; }
 

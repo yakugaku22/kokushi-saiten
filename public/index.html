@@ -114,6 +114,17 @@
       <h2>成績の推移</h2>
       <p class="note" id="chart-empty">まだ記録がありません。1件保存するとグラフが出ます。</p>
       <canvas id="chart" height="220"></canvas>
+
+      <div id="subj-box" class="hidden">
+        <h2 style="margin-top:28px">科目別の正答率</h2>
+        <div class="grid2">
+          <div><label>表示する回</label><select id="subj-rec"></select></div>
+          <div><label>比べる回</label><select id="subj-cmp"></select></div>
+        </div>
+        <div class="subj-legend"><span class="dot" style="background:#3b82f6"></span>65％以上 <span class="dot" style="background:#f59e0b"></span>50〜65％ <span class="dot" style="background:#ef4444"></span>50％未満</div>
+        <div style="position:relative"><canvas id="subj-chart"></canvas></div>
+        <div id="subj-summary" class="subj-summary"></div>
+      </div>
     </section>
 
     <section class="card page hidden" id="page-list">
