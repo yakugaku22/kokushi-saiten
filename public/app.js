@@ -33,7 +33,10 @@ const COUNTS = {
 };
 
 const views = ["loading","login","setpass","unlock","main"];
-function show(name){ for (const v of views) document.getElementById("view-"+v).classList.toggle("hidden", v !== name); }
+function show(name){
+  for (const v of views) document.getElementById("view-"+v).classList.toggle("hidden", v !== name);
+  document.getElementById("btn-menu").classList.toggle("hidden", name !== "main");
+}
 function setWho(u){ for (const id of ["who1","who2","who3"]) document.getElementById(id).textContent = u ? u.email : ""; }
 
 // ---- 暗号ユーティリティ ----
@@ -105,7 +108,6 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") setMenu(fals
 function showPage(name){
   for (const k of Object.keys(PAGES)) document.getElementById("page-"+k).classList.toggle("hidden", k !== name);
   for (const b of document.querySelectorAll(".nav-item")) b.classList.toggle("active", b.dataset.page === name);
-  document.getElementById("page-title").textContent = PAGES[name];
   if (name === "chart" && chartInstance) chartInstance.resize();
   setMenu(false); window.scrollTo(0,0);
 }

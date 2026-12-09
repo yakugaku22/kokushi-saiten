@@ -12,6 +12,7 @@ body {
 
 /* ブランド */
 .brand { display:flex; align-items:center; gap:12px; margin:0 0 20px; }
+.brand-text { flex:1; min-width:0; }
 .brand-mark {
   flex:none; width:42px; height:42px; border-radius:12px; display:grid; place-items:center;
   background:linear-gradient(135deg,#60a5fa,#3b82f6); color:#fff; font-weight:800; font-size:20px;
@@ -51,14 +52,9 @@ button { cursor:pointer; border:none; border-radius:10px; padding:11px 16px; fon
 .hidden { display:none !important; }
 .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px; }
 
-/* アプリバー（ハンバーガー） */
-.appbar {
-  position:sticky; top:8px; z-index:20; display:flex; align-items:center; justify-content:space-between;
-  background:rgba(255,255,255,0.85); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
-  border:1px solid var(--line); border-radius:14px; padding:8px 8px 8px 16px; margin-bottom:16px; box-shadow:var(--shadow);
-}
-.appbar-title { font-weight:700; color:#1e40af; font-size:15px; }
+/* ハンバーガー（ページ右上） */
 .btn-menu {
+  flex:none; margin-left:auto; position:relative; z-index:50;
   width:42px; height:42px; padding:0; background:var(--accent-soft); border-radius:10px;
   display:flex; flex-direction:column; justify-content:center; align-items:center; gap:5px;
 }
@@ -79,8 +75,7 @@ button { cursor:pointer; border:none; border-radius:10px; padding:11px 16px; fon
 }
 .menu-open .drawer-overlay { opacity:1; pointer-events:auto; }
 .menu-open .drawer { transform:translateX(0); }
-.menu-open .appbar { z-index:50; }
-.drawer-head { padding:4px 8px 14px; margin-bottom:6px; border-bottom:1px solid var(--line); }
+.drawer-head { padding:4px 56px 14px 8px; margin-bottom:6px; border-bottom:1px solid var(--line); }
 .drawer-label { font-size:11px; letter-spacing:0.12em; color:var(--muted); font-weight:700; }
 .drawer-who { font-size:12px; color:var(--muted); word-break:break-all; margin-top:4px; }
 .nav-item {

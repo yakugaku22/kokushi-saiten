@@ -11,8 +11,11 @@
 <div class="wrap">
   <div class="brand">
     <div class="brand-mark">✓</div>
-    <div><h1>薬剤師国家試験 採点記録</h1>
+    <div class="brand-text"><h1>薬剤師国家試験 採点記録</h1>
   <p class="sub">過去問を分野別に自己採点して、成績の推移を記録するアプリです。</p></div>
+    <button id="btn-menu" class="btn-menu hidden" aria-label="メニューを開く" aria-expanded="false" aria-controls="drawer">
+      <span></span><span></span><span></span>
+    </button>
   </div>
 
   <div id="view-loading" class="card">読み込み中…</div>
@@ -47,13 +50,6 @@
   </div>
 
   <div id="view-main" class="hidden">
-    <header class="appbar">
-      <div class="appbar-title" id="page-title">採点を記録する</div>
-      <button id="btn-menu" class="btn-menu" aria-label="メニューを開く" aria-expanded="false" aria-controls="drawer">
-        <span></span><span></span><span></span>
-      </button>
-    </header>
-
     <div id="drawer-overlay" class="drawer-overlay"></div>
     <nav id="drawer" class="drawer" aria-hidden="true">
       <div class="drawer-head">
