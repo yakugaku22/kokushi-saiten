@@ -9,8 +9,11 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>薬剤師国家試験 採点記録</h1>
-  <p class="sub">過去問を分野別に自己採点して、成績の推移を記録するアプリです。</p>
+  <div class="brand">
+    <div class="brand-mark">✓</div>
+    <div><h1>薬剤師国家試験 採点記録</h1>
+  <p class="sub">過去問を分野別に自己採点して、成績の推移を記録するアプリです。</p></div>
+  </div>
 
   <div id="view-loading" class="card">読み込み中…</div>
 
@@ -44,8 +47,26 @@
   </div>
 
   <div id="view-main" class="hidden">
-    <div class="card">
-      <div class="topbar"><span id="who3"></span><button class="btn-ghost btn-logout">ログアウト</button></div>
+    <header class="appbar">
+      <div class="appbar-title" id="page-title">採点を記録する</div>
+      <button id="btn-menu" class="btn-menu" aria-label="メニューを開く" aria-expanded="false" aria-controls="drawer">
+        <span></span><span></span><span></span>
+      </button>
+    </header>
+
+    <div id="drawer-overlay" class="drawer-overlay"></div>
+    <nav id="drawer" class="drawer" aria-hidden="true">
+      <div class="drawer-head">
+        <div class="drawer-label">メニュー</div>
+        <div class="drawer-who" id="who3"></div>
+      </div>
+      <button class="nav-item active" data-page="input"><span class="nav-ico">✎</span>採点を記録する</button>
+      <button class="nav-item" data-page="chart"><span class="nav-ico">📈</span>成績の推移</button>
+      <button class="nav-item" data-page="list"><span class="nav-ico">☰</span>記録一覧</button>
+      <div class="drawer-foot"><button class="btn-ghost btn-logout">ログアウト</button></div>
+    </nav>
+
+    <section class="card page" id="page-input">
       <h2>採点を記録する</h2>
       <div class="grid2">
         <div><label>回次・名前</label><input type="text" id="in-round" placeholder="例：第110回"></div>
@@ -62,18 +83,18 @@
       <div id="live-judge" class="judge"></div>
       <button id="btn-save" class="btn-primary">この回を保存する</button>
       <div id="save-msg"></div>
-    </div>
+    </section>
 
-    <div class="card">
+    <section class="card page hidden" id="page-chart">
       <h2>成績の推移</h2>
       <p class="note" id="chart-empty">まだ記録がありません。1件保存するとグラフが出ます。</p>
       <canvas id="chart" height="220"></canvas>
-    </div>
+    </section>
 
-    <div class="card">
+    <section class="card page hidden" id="page-list">
       <h2>記録一覧</h2>
       <div id="record-list"></div>
-    </div>
+    </section>
   </div>
 </div>
 

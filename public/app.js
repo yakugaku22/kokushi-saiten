@@ -67,7 +67,7 @@ document.getElementById("btn-login").onclick = async () => {
   try { await signInWithPopup(auth, new GoogleAuthProvider()); }
   catch(e){ msg.className="msg err"; msg.textContent = "ログインに失敗しました: " + e.message; }
 };
-for (const b of document.querySelectorAll(".btn-logout")) b.onclick = () => signOut(auth);
+for (const b of document.querySelectorAll(".btn-logout")) b.onclick = () => { setMenu(false); signOut(auth); };
 
 document.getElementById("btn-setpass").onclick = async () => {
   const msg = document.getElementById("setpass-msg");
@@ -92,8 +92,27 @@ document.getElementById("btn-unlock").onclick = async () => {
   } catch(e){ cryptoKey = null; msg.className="msg err"; msg.textContent="パスフレーズが違います。"; }
 };
 
+// ---- ハンバーガーメニュー ----
+const PAGES = { input:"採点を記録する", chart:"成績の推移", list:"記録一覧" };
+const drawer = document.getElementById("drawer"), overlay = document.getElementById("drawer-overlay"), menuBtn = document.getElementById("btn-menu");
+function setMenu(open){
+  document.body.classList.toggle("menu-open", open);
+  menuBtn.setAttribute("aria-expanded", open); drawer.setAttribute("aria-hidden", !open);
+}
+menuBtn.onclick = () => setMenu(!document.body.classList.contains("menu-open"));
+overlay.onclick = () => setMenu(false);
+document.addEventListener("keydown", e => { if (e.key === "Escape") setMenu(false); });
+function showPage(name){
+  for (const k of Object.keys(PAGES)) document.getElementById("page-"+k).classList.toggle("hidden", k !== name);
+  for (const b of document.querySelectorAll(".nav-item")) b.classList.toggle("active", b.dataset.page === name);
+  document.getElementById("page-title").textContent = PAGES[name];
+  if (name === "chart" && chartInstance) chartInstance.resize();
+  setMenu(false); window.scrollTo(0,0);
+}
+for (const b of document.querySelectorAll(".nav-item")) b.onclick = () => showPage(b.dataset.page);
+
 // ---- メイン画面 ----
-function enterMain(){ show("main"); initMain(); }
+function enterMain(){ show("main"); showPage("input"); initMain(); }
 function initMain(){
   if (!tableBuilt){
     buildTable(); tableBuilt = true;
@@ -209,9 +228,9 @@ function renderChart(){
   chartInstance = new Chart(canvas, {
     type:"line",
     data:{ labels, datasets:[
-      { label:"総得点率(%)", data:totalData, borderColor:"#2563eb", backgroundColor:"#2563eb", tension:0.2 },
-      { label:"必須得点率(%)", data:hisData, borderColor:"#16a34a", backgroundColor:"#16a34a", tension:0.2 }
+      { label:"総得点率(%)", data:totalData, borderColor:"#3b82f6", backgroundColor:"rgba(59,130,246,0.12)", fill:true, pointRadius:4, tension:0.3 },
+      { label:"必須得点率(%)", data:hisData, borderColor:"#14b8a6", backgroundColor:"#14b8a6", pointRadius:4, tension:0.3 }
     ]},
-    options:{ scales:{ y:{ min:0, max:100, title:{ display:true, text:"得点率 %" } } }, plugins:{ legend:{ position:"bottom" } } }
+    options:{ scales:{ y:{ min:0, max:100, title:{ display:true, text:"得点率 %" }, grid:{ color:"#e0ecfb" } }, x:{ grid:{ display:false } } }, plugins:{ legend:{ position:"bottom" } } }
   });
 }
