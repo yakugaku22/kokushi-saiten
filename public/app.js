@@ -343,16 +343,9 @@ function updateLiveJudge(){
   const j = judge(sc, num("in-target",65), num("in-kinshi",0));
   const target = num("in-target",65), kinshi = num("in-kinshi",0);
   const badge = j.pass ? '<span class="badge pass">合格ライン到達</span>' : '<span class="badge fail">まだ届いていません</span>';
-  const failLine = j.subjectFail.length ? `<li><span class="ng">必須の足切り未達：${j.subjectFail.join("、")}</span></li>` : '<li>必須の各科目30%：<span class="ok">クリア</span></li>';
   document.getElementById("live-judge").innerHTML = `
     ${badge}
-    <ul class="judge-list">
-      <li>総得点：${j.totalCorrect} / ${j.totalQ}（${j.totalPct.toFixed(1)}％／目標${target}％）${j.totalPass?'<span class="ok">OK</span>':'<span class="ng">未達</span>'}</li>
-      <li>必須：${j.hisCorrect} / ${j.hisQ}（${j.hisPct.toFixed(1)}％／70%=63問）${j.hisOverall?'<span class="ok">OK</span>':'<span class="ng">未達</span>'}</li>
-      ${failLine}
-      <li>禁忌肢：${kinshi}問 ${j.kinshiPass?'<span class="ok">OK</span>':'<span class="ng">3問以上は不合格</span>'}</li>
-    </ul>
-    <p class="note">※合否は全345問を解いた前提の判定です。一部だけ解いた回は、上の得点率を目安にしてください。</p>`;
+    <p class="note">※合否は全345問を解いた前提の判定です。一部だけ解いた回は、下の一覧の得点を目安にしてください。</p>`;
   renderCutoff(sc, j, target, kinshi);
 }
 // 足切り・合格ラインの一覧（開閉式）
@@ -370,8 +363,8 @@ function renderCutoff(sc, j, target, kinshi){
         <tr class="group-row"><th colspan="5">必須問題の科目別足切り（各科目30％以上）</th></tr>
         ${rows}
         <tr class="group-row"><th colspan="5">全体の基準</th></tr>
-        <tr><th class="subj">必須問題 全体（70％以上）</th><td>${j.hisQ}問</td><td>${hisLine}問以上</td><td>${j.hisCorrect}問</td><td>${mark(j.hisOverall)}</td></tr>
-        <tr><th class="subj">総得点（目標${target}％）</th><td>${j.totalQ}問</td><td>${totalLine}問以上</td><td>${j.totalCorrect}問</td><td>${mark(j.totalPass)}</td></tr>
+        <tr><th class="subj">必須問題 全体（70％以上）</th><td>${j.hisQ}問</td><td>${hisLine}問以上</td><td>${j.hisCorrect}問（${j.hisPct.toFixed(1)}％）</td><td>${mark(j.hisOverall)}</td></tr>
+        <tr><th class="subj">総得点（目標${target}％）</th><td>${j.totalQ}問</td><td>${totalLine}問以上</td><td>${j.totalCorrect}問（${j.totalPct.toFixed(1)}％）</td><td>${mark(j.totalPass)}</td></tr>
         <tr><th class="subj">禁忌肢</th><td>—</td><td>2問以下</td><td>${kinshi}問</td><td>${mark(j.kinshiPass)}</td></tr>
       </tbody>
     </table></div>

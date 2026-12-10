@@ -163,8 +163,6 @@ body:not(.has-mode) .mode-only { display:none; }
 
 /* 判定 */
 .judge { background:var(--accent-soft); border:1px solid #cfe2fb; border-radius:12px; padding:14px; margin-bottom:16px; }
-.judge-list { margin:10px 0 0; padding-left:18px; font-size:14px; }
-.judge-list li { margin:4px 0; }
 .cutoff { border:1px solid var(--line); border-radius:12px; margin:-6px 0 16px; background:#fff; }
 .cutoff > summary { cursor:pointer; padding:12px 14px; font-size:14px; font-weight:600; color:var(--accent, #2563eb); list-style:none; display:flex; align-items:center; gap:8px; }
 .cutoff > summary::-webkit-details-marker { display:none; }
