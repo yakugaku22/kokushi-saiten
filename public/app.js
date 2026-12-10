@@ -391,6 +391,54 @@ roundSel.addEventListener("change", () => {
 function getRound(){
   return roundSel.value === ROUND_OTHER ? roundText.value.trim() : roundSel.value;
 }
+// ---- 周回（同じ回を何周目に解いたか）----
+// 新しく記録するときは、同じ種類・同じ回の記録（一時保存も含む）の最大の周回＋1を自動で入れる。入力欄で自由に変更できる
+// lap のない古い記録は、記録日の順に 1周目・2周目… と数えて表示する（保存し直すとその値が記録される）
+const lapInput = document.getElementById("in-lap");
+let lapTouched = false;
+const lapOf = r => r.lap || 1;
+const lapText = r => r.round ? `${lapOf(r)}周目` : "";
+const roundWithLap = r => r.round ? `${r.round}（${lapOf(r)}周目）` : "";
+function assignLaps(){
+  const groups = {};
+  for (const r of [...allRecords, ...allDrafts]) if (r.round) (groups[kindOf(r) + "|" + r.round] ||= []).push(r);
+  for (const list of Object.values(groups)){
+    const used = new Set(list.filter(r => Number.isInteger(r.lap) && r.lap > 0).map(r => r.lap));
+    let n = 1;
+    list.filter(r => !(Number.isInteger(r.lap) && r.lap > 0))
+      .sort((a,b) => (a.draft ? 1 : 0) - (b.draft ? 1 : 0) || (a.date||"").localeCompare(b.date||"") || (a.savedAt||"").localeCompare(b.savedAt||""))
+      .forEach(r => { while (used.has(n)) n++; r.lap = n; r.lapAuto = true; used.add(n); });
+  }
+}
+function nextLap(round){
+  if (!round) return null;
+  let max = 0;
+  for (const r of [...allRecords, ...allDrafts])
+    if (kindOf(r) === mode && r.round === round && !(editing && r.id === editing.id)) max = Math.max(max, lapOf(r));
+  return max + 1;
+}
+function updateLapHint(){
+  const round = getRound(), hint = document.getElementById("lap-hint");
+  if (!round){ hint.textContent = "回次を選ぶと、何周目かが自動で入ります。"; return; }
+  if (editing && !editing.draft && editing.round === round){ hint.textContent = "数字を変えて保存すると、この記録の周回を直せます。"; return; }
+  const auto = nextLap(round), v = parseInt(lapInput.value, 10);
+  const done = auto - 1;
+  hint.textContent = (done ? `${round}はこれまでに${done}周分の記録があります。` : `${round}の記録はまだありません。`)
+    + (v && v !== auto && !(editing && !editing.draft) ? `（自動なら${auto}周目）` : "");
+}
+// 周回を自動で入れる（手で変えた後は、回次を選び直したときだけ入れ直す）
+function autoLap(){
+  if (!lapTouched){ const n = nextLap(getRound()); lapInput.value = n ?? ""; }
+  updateLapHint();
+}
+function readLap(){
+  const v = parseInt(lapInput.value, 10);
+  return Number.isInteger(v) && v > 0 ? Math.min(v, 99) : nextLap(getRound());
+}
+lapInput.addEventListener("input", () => { lapTouched = lapInput.value.trim() !== ""; formDirty = true; updateLapHint(); });
+const onRoundLap = () => { lapTouched = false; autoLap(); };
+roundSel.addEventListener("change", onRoundLap);
+roundText.addEventListener("input", onRoundLap);
 // ---- 1問ずつ〇×で入力（問題番号→科目の対応表から科目別の点数を自動計算）----
 // qsubj：1文字が1問。X=物理・化学・生物（内訳未設定）P=物理 C=化学 I=生物 E=衛生 Y=薬理 Z=薬剤 B=病態 H=法規 J=実務
 // answers：1文字が1問。1=〇 0=× -=未入力
@@ -557,7 +605,7 @@ function updateEditUI(){
   const banner = document.getElementById("edit-banner"), save = document.getElementById("btn-save"), draft = document.getElementById("btn-draft");
   banner.classList.toggle("hidden", !editing);
   if (editing){
-    const name = editing.round || "（回次未入力）";
+    const name = editing.round ? `${editing.round}・${editing.lap}周目` : "（回次未入力）";
     document.getElementById("edit-banner-text").textContent = editing.draft
       ? `一時保存した「${name}」の続きを入力中` : `「${name}（${editing.date || ""}）」を編集中`;
   }
@@ -585,6 +633,7 @@ function changedItems(){
 function resetForm(){
   document.querySelectorAll("#score-body input").forEach(el => el.value = "");
   setRound("");
+  lapTouched = false; autoLap();
   document.getElementById("in-date").value = todayStr();
   document.getElementById("in-kinshi").value = 0;
   document.getElementById("pcb-note").classList.add("hidden");
@@ -595,6 +644,7 @@ function resetForm(){
 }
 function fillForm(r){
   setRound(r.round);
+  lapInput.value = r.round ? lapOf(r) : ""; lapTouched = !!r.round; updateLapHint();
   document.getElementById("in-date").value = r.date || "";
   document.getElementById("in-target").value = r.target ?? 65;
   document.getElementById("in-kinshi").value = r.kinshi ?? 0;
@@ -628,7 +678,7 @@ function startEdit(id){
   }
   if (formDirty && !(editing && editing.id === id)
       && !confirm("入力中の内容がまだ保存されていません。破棄してこの記録を開きますか？")) return;
-  editing = { id, draft: !!r.draft, round: r.round, date: r.date };
+  editing = { id, draft: !!r.draft, round: r.round, lap: lapOf(r), date: r.date };
   fillForm(r); formDirty = false; baseline = cellSnapshot();
   clearSaveMsg(); updateEditUI(); updateLiveJudge();
   showPage("input");
@@ -642,7 +692,8 @@ async function saveRecord(asDraft){
     if (!round){ msg.className="msg err"; msg.textContent = MODES[mode].what + (roundSel.value === ROUND_OTHER ? "を入力してください。" : "を選んでください。"); return; }
     if (!date){ msg.className="msg err"; msg.textContent="記録日を入力してください。"; return; }
   }
-  const payload = { kind: mode, round, date, target: num("in-target",65), kinshi: num("in-kinshi",0), scores: readScores(), savedAt: new Date().toISOString() };
+  const lap = readLap();
+  const payload = { kind: mode, round, lap, date, target: num("in-target",65), kinshi: num("in-kinshi",0), scores: readScores(), savedAt: new Date().toISOString() };
   if (asDraft) payload.draft = true;
   if (inputMode === "q") Object.assign(payload, { inputMode: "q", answers: qAns.join(""), qsubj: qSubj.join("") });
   const items = changedItems();
@@ -664,13 +715,13 @@ async function saveRecord(asDraft){
     // 保存済みの記録を直しただけのとき（打ち間違いの修正など）は、カレンダーには記録しない
     let logNote = "";
     if (!wasEditingFinal && items.length){
-      try { await addAutoLog(recordId, mode, round, items); logNote = "（今日の学習としてカレンダーに記録しました）"; }
+      try { await addAutoLog(recordId, mode, round ? `${round}（${lap}周目）` : "", items); logNote = "（今日の学習としてカレンダーに記録しました）"; }
       catch(e){ logNote = "（カレンダーへの記録には失敗しました: " + e.message + "）"; }
     }
     baseline = cellSnapshot();
     if (asDraft){
       // 下書きはフォームにそのまま残し、続けて入力・再度の一時保存（上書き）ができるようにする
-      Object.assign(editing, { round, date });
+      Object.assign(editing, { round, lap, date });
       formDirty = false;
       msg.className="msg ok"; msg.textContent="一時保存しました。「記録一覧」の「一時保存中」から、いつでも続きを入力できます。" + logNote;
       updateEditUI();
@@ -690,10 +741,12 @@ async function loadRecords(){
     if (p && p.scores) (p.draft ? allDrafts : allRecords).push({ id: dd.id, ...p });
   } catch(e){} }
   allRecords.sort((a,b)=>(a.date||"").localeCompare(b.date||""));
+  assignLaps();
   allDrafts.sort((a,b)=>(b.savedAt||"").localeCompare(a.savedAt||""));
   records = mode ? allRecords.filter(r => kindOf(r) === mode) : [];
   drafts = mode ? allDrafts.filter(r => kindOf(r) === mode) : [];
   renderChart(); renderList(); renderCalendar();
+  if (mode && document.activeElement !== lapInput) updateLapHint();
 }
 function esc(s){ return (s||"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function fmtSaved(iso){
@@ -708,7 +761,7 @@ function renderDrafts(){
   el.innerHTML = drafts.map(r => {
     const j = judge(r.scores, r.target??65, r.kinshi??0);
     return `<div class="rec draft">
-      <div class="rec-main"><strong>${esc(r.round) || "（回次未入力）"}</strong><span class="rec-date">${esc(r.date)}</span></div>
+      <div class="rec-main"><strong>${esc(r.round) || "（回次未入力）"}</strong>${r.round ? `<span class="lap-chip">${lapText(r)}</span>` : ""}<span class="rec-date">${esc(r.date)}</span></div>
       <div class="rec-score"><span class="badge draft">一時保存</span> ここまで ${j.totalCorrect}問正解 <span class="rec-date">最終保存 ${esc(fmtSaved(r.savedAt))}</span></div>
       <div class="rec-actions"><button class="btn-ghost edit" data-id="${r.id}">続きを入力</button><button class="btn-ghost del" data-id="${r.id}">削除</button></div>
     </div>`;
@@ -724,7 +777,7 @@ function renderList(){
     const j = judge(r.scores, r.target??65, r.kinshi??0);
     const badge = j.pass ? '<span class="badge pass">合格</span>' : '<span class="badge fail">未達</span>';
     return `<div class="rec">
-      <div class="rec-main"><strong>${esc(r.round)}</strong><span class="rec-date">${esc(r.date)}</span></div>
+      <div class="rec-main"><strong>${esc(r.round)}</strong><span class="lap-chip">${lapText(r)}</span><span class="rec-date">${esc(r.date)}</span></div>
       <div class="rec-score">総得点 ${j.totalPct.toFixed(1)}％ ・ 必須 ${j.hisPct.toFixed(1)}％ ${badge}</div>
       <div class="rec-actions"><button class="btn-ghost edit" data-id="${r.id}">編集</button><button class="btn-ghost del" data-id="${r.id}">削除</button></div>
     </div>`;
@@ -760,7 +813,7 @@ function subjectRates(r, detail){
     return { name, label, sub: isSub, inSummary: !(detail && name === PCB), c, q, pct: q ? c / q * 100 : 0 };
   });
 }
-const recLabel = (r, i) => `${i + 1}回目 ${r.round || ""}（${r.date || ""}）`;
+const recLabel = r => `${r.round || ""} ${lapText(r)}（${r.date || ""}）`;
 function fillSubjSelects(){
   const opts = records.map((r, i) => `<option value="${i}">${esc(recLabel(r, i))}</option>`).join("");
   const prevRec = subjSel.value, prevCmp = cmpSel.value;
@@ -824,7 +877,8 @@ function renderChart(){
       { label:"総得点率(%)", data:totalData, borderColor:"#3b82f6", backgroundColor:"rgba(59,130,246,0.12)", fill:true, pointRadius:4, tension:0.3 },
       { label:"必須得点率(%)", data:hisData, borderColor:"#14b8a6", backgroundColor:"#14b8a6", pointRadius:4, tension:0.3 }
     ]},
-    options:{ scales:{ y:{ min:0, max:100, title:{ display:true, text:"得点率 %" }, grid:{ color:"#e0ecfb" } }, x:{ grid:{ display:false } } }, plugins:{ legend:{ position:"bottom" } } }
+    options:{ scales:{ y:{ min:0, max:100, title:{ display:true, text:"得点率 %" }, grid:{ color:"#e0ecfb" } }, x:{ grid:{ display:false } } },
+      plugins:{ legend:{ position:"bottom" }, tooltip:{ callbacks:{ title: items => { const r = records[items[0].dataIndex]; return `${r.date}  ${roundWithLap(r)}`; } } } } }
   });
 }
 // ---- 学習カレンダー ----
@@ -917,7 +971,7 @@ function renderDay(){
   for (const r of recs){
     const j = judge(r.scores, r.target??65, r.kinshi??0);
     html += `<div class="log saved">
-      <div><span class="log-kind">${KIND_SHORT[kindOf(r)]}</span><span class="log-title">${esc(r.round)}</span>（記録日がこの日の採点記録）</div>
+      <div><span class="log-kind">${KIND_SHORT[kindOf(r)]}</span><span class="log-title">${esc(roundWithLap(r))}</span>（記録日がこの日の採点記録）</div>
       <p class="log-memo">総得点 ${j.totalPct.toFixed(1)}％ ・ 必須 ${j.hisPct.toFixed(1)}％</p>
       <div class="log-actions"><button class="btn-ghost edit" data-act="open" data-id="${r.id}">記録を開く</button></div>
     </div>`;
