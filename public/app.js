@@ -944,7 +944,7 @@ function renderCalendar(){
   for (let d = 1; d <= days; d++){
     const date = ymd(new Date(y, m - 1, d));
     const nLog = entriesOn(date).length, nRec = recordsOn(date).length;
-    const dots = '<span class="cal-dot"></span>'.repeat(Math.min(nLog, 4)) + '<span class="cal-dot rec"></span>'.repeat(Math.min(nRec, 3));
+    const dots = '<span class="cal-dot"></span>'.repeat(Math.min(nLog, 4)) + '<span class="cal-dot cal-dot-rec"></span>'.repeat(Math.min(nRec, 3));
     const cls = ["cal-cell", date === today ? "today" : "", date === calSel ? "selected" : "", nLog ? "has" : ""].join(" ");
     html += `<button class="${cls}" data-date="${date}"><span>${d}</span><span class="cal-dots">${dots}</span></button>`;
   }

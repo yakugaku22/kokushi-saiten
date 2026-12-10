@@ -224,7 +224,7 @@ body:not(.has-mode) .mode-only { display:none; }
 .cal-cell.has.selected { background:#d1fae5; }
 .cal-dots { display:flex; gap:2px; flex-wrap:wrap; justify-content:center; }
 .cal-dot { width:6px; height:6px; border-radius:50%; background:#10b981; }
-.cal-dot.rec { background:var(--accent); }
+.cal-dot.cal-dot-rec { background:var(--accent); }
 .cal-today-row { text-align:right; margin-top:8px; }
 .cal-day { margin-top:14px; }
 .cal-day h3 { font-size:15px; margin:0 0 10px; color:#1e40af; }
