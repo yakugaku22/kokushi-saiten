@@ -199,6 +199,40 @@ body:not(.has-mode) .mode-only { display:none; }
 .del { color:#b91c1c; border-color:#fecaca; }
 .del:hover { background:#fef2f2; }
 
+/* 学習カレンダー */
+.cal-head { display:flex; align-items:center; justify-content:space-between; margin:6px 0 10px; }
+.cal-head strong { font-size:16px; color:#1e40af; }
+.cal-head .btn-ghost { font-size:18px; padding:2px 14px; }
+.cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+.cal-week span { text-align:center; font-size:12px; color:var(--muted); font-weight:600; }
+.cal-week span:first-child { color:#dc2626; } .cal-week span:last-child { color:#2563eb; }
+.cal-cell {
+  aspect-ratio:1/1; padding:4px; border-radius:10px; background:#f8fbff; border:1px solid var(--line);
+  display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:2px; font-size:13px; font-weight:600; color:var(--fg);
+}
+.cal-cell.empty { visibility:hidden; }
+.cal-cell.today { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+.cal-cell.selected { background:var(--accent-soft); border-color:var(--accent-dark); }
+.cal-cell.has { background:#ecfdf5; }
+.cal-cell.has.selected { background:#d1fae5; }
+.cal-dots { display:flex; gap:2px; flex-wrap:wrap; justify-content:center; }
+.cal-dot { width:6px; height:6px; border-radius:50%; background:#10b981; }
+.cal-dot.rec { background:var(--accent); }
+.cal-today-row { text-align:right; margin-top:8px; }
+.cal-day { margin-top:14px; }
+.cal-day h3 { font-size:15px; margin:0 0 10px; color:#1e40af; }
+.log { background:#f8fbff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:10px; font-size:14px; }
+.log.saved { background:#eff6ff; }
+.log-title { font-weight:700; }
+.log-kind { font-size:11px; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:1px 8px; margin-right:6px; font-weight:600; background:#fff; }
+.log-items { margin:6px 0 0; padding-left:18px; }
+.log-memo { margin:6px 0 0; white-space:pre-wrap; color:var(--muted); }
+.log-actions { display:flex; gap:6px; justify-content:flex-end; margin-top:8px; }
+.log-edit label { margin-top:10px; }
+.log-edit textarea { width:100%; min-height:70px; padding:9px 11px; border:1px solid var(--line); border-radius:10px; font-size:15px; font-family:inherit; background:#f8fbff; color:var(--fg); }
+.log-edit .item-row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-bottom:1px dashed var(--line); }
+.log-edit .item-row button { padding:2px 10px; }
+
 @media (max-width:420px) {
   .grid2 { grid-template-columns:1fr; }
 }

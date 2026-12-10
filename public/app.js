@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, getDocs, deleteDoc, collection, serverTimestamp, writeBatch }
+import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, getDocs, deleteDoc, collection, serverTimestamp, writeBatch, runTransaction }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 // ▼▼▼ Firebase 設定（kokushi-saiten2）▼▼▼
@@ -67,6 +67,9 @@ async function decryptJSON(blob){
   return JSON.parse(new TextDecoder().decode(data));
 }
 const VERIFY_TEXT = "kokushi-verify-ok";
+// 端末の現地時刻での日付 YYYY-MM-DD（toISOString は UTC なので、日本だと朝9時前は前日になってしまう）
+function ymd(d){ const p = n => String(n).padStart(2,"0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; }
+const todayStr = () => ymd(new Date());
 
 // ---- 端末への鍵の記憶（IndexedDB に非抽出の CryptoKey をそのまま保存）----
 function openKeyDB(){
@@ -158,15 +161,17 @@ document.getElementById("btn-forgot").onclick = async () => {
   if (typed.trim() !== "削除"){ msg.className="msg err"; msg.textContent="入力が一致しなかったため中止しました。"; return; }
   const uid = currentUser.uid;
   try {
-    const snap = await getDocs(collection(db,"users",uid,"records"));
-    for (let i = 0; i < snap.docs.length; i += 450){
-      const batch = writeBatch(db);
-      for (const dd of snap.docs.slice(i, i + 450)) batch.delete(dd.ref);
-      await batch.commit();
+    for (const name of ["records","logs"]){
+      const snap = await getDocs(collection(db,"users",uid,name));
+      for (let i = 0; i < snap.docs.length; i += 450){
+        const batch = writeBatch(db);
+        for (const dd of snap.docs.slice(i, i + 450)) batch.delete(dd.ref);
+        await batch.commit();
+      }
     }
     await deleteDoc(doc(db,"users",uid)); // salt / verifier を削除
     try { await clearKey(uid); } catch(e){}
-    cryptoKey = null; records = []; allRecords = []; drafts = []; allDrafts = [];
+    cryptoKey = null; records = []; allRecords = []; drafts = []; allDrafts = []; logMonths = {};
     for (const id of ["pass1","pass2","pass-unlock"]) document.getElementById(id).value = "";
     const sm = document.getElementById("setpass-msg");
     sm.className="msg ok"; sm.textContent="古いデータを削除しました。新しいパスフレーズを設定してください。";
@@ -186,11 +191,14 @@ document.getElementById("btn-changepass").onclick = async () => {
   btn.disabled = true; msg.className="msg"; msg.textContent="暗号化し直しています…";
   try {
     // 1) 全記録を今の鍵で復号（1件でも失敗したら何も書き込まずに中断）
-    const snap = await getDocs(collection(db,"users",uid,"records"));
-    const plain = [];
-    for (const dd of snap.docs){
-      try { plain.push({ ref: dd.ref, data: await decryptJSON(dd.data().payload) }); }
-      catch(e){ throw new Error("復号できない記録があったため中止しました（記録ID: " + dd.id + "）"); }
+    const plain = []; let nRecords = 0;
+    for (const name of ["records","logs"]){
+      const snap = await getDocs(collection(db,"users",uid,name));
+      for (const dd of snap.docs){
+        try { plain.push({ ref: dd.ref, data: await decryptJSON(dd.data().payload) }); }
+        catch(e){ throw new Error("復号できない" + (name === "logs" ? "カレンダーのデータ" : "記録") + "があったため中止しました（ID: " + dd.id + "）"); }
+      }
+      if (name === "records") nRecords = snap.docs.length;
     }
     // 2) 新しい salt と鍵で、すべてメモリ上で暗号化し直す
     const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -205,15 +213,15 @@ document.getElementById("btn-changepass").onclick = async () => {
     cryptoKey = newKey;
     await rememberKey(uid, newKey);
     document.getElementById("newpass1").value = ""; document.getElementById("newpass2").value = "";
-    msg.className="msg ok"; msg.textContent = `パスフレーズを変更しました（${plain.length}件の記録を暗号化し直しました）。`;
-    loadRecords();
+    msg.className="msg ok"; msg.textContent = `パスフレーズを変更しました（${nRecords}件の記録とカレンダーを暗号化し直しました）。`;
+    loadRecords(); loadLogs();
   } catch(e){
     msg.className="msg err"; msg.textContent = "変更できませんでした。元のパスフレーズのままです: " + e.message;
   } finally { btn.disabled = false; }
 };
 
 // ---- ハンバーガーメニュー ----
-const PAGES = { home:"ホーム", input:"採点を記録する", chart:"成績の推移", list:"記録一覧", pass:"パスフレーズを変更" };
+const PAGES = { home:"ホーム", input:"採点を記録する", chart:"成績の推移", list:"記録一覧", calendar:"学習カレンダー", pass:"パスフレーズを変更" };
 const drawer = document.getElementById("drawer"), overlay = document.getElementById("drawer-overlay"), menuBtn = document.getElementById("btn-menu");
 function setMenu(open){
   document.body.classList.toggle("menu-open", open);
@@ -226,6 +234,7 @@ function showPage(name){
   for (const k of Object.keys(PAGES)) document.getElementById("page-"+k).classList.toggle("hidden", k !== name);
   for (const b of document.querySelectorAll(".nav-item")) b.classList.toggle("active", b.dataset.page === name);
   if (name === "chart"){ if (chartInstance) chartInstance.resize(); renderSubject(); }
+  if (name === "calendar") renderCalendar();
   setMenu(false); window.scrollTo(0,0);
 }
 for (const b of document.querySelectorAll(".nav-item")) b.onclick = () => showPage(b.dataset.page);
@@ -280,9 +289,9 @@ function initMain(){
     // 未保存の入力があるときは、ページを閉じる前に確認する
     window.addEventListener("beforeunload", e => { if (formDirty){ e.preventDefault(); e.returnValue = ""; } });
   }
-  const d = document.getElementById("in-date"); if (!d.value) d.value = new Date().toISOString().slice(0,10);
+  const d = document.getElementById("in-date"); if (!d.value) d.value = todayStr();
   updateLiveJudge();
-  loadRecords();
+  loadRecords(); loadLogs();
 }
 function buildTable(){
   const input = (id, q) => q === 0 ? '<td class="muted">—</td>'
@@ -386,13 +395,30 @@ function updateEditUI(){
   // 保存済みの記録を編集中は「一時保存」を出さない（下書きに戻すとグラフから消えてしまうため）
   draft.classList.toggle("hidden", !!(editing && !editing.draft));
 }
+// その日に何を解いたかは「前回の保存（または読み込み）から新しく入力・変更したマス」で判断する
+let baseline = {};
+function cellSnapshot(){ const o = {}; document.querySelectorAll("#score-body input").forEach(el => o[el.id] = el.value.trim()); return o; }
+function changedItems(){
+  const items = [];
+  for (const [ja,lat] of KU){
+    const cell = (id, subj, q) => {
+      const el = document.getElementById(id); if (!el) return;
+      const v = el.value.trim(); if (v === "" || v === (baseline[id] ?? "")) return;
+      const n = parseInt(v, 10); if (isNaN(n)) return;
+      items.push({ ku: ja, subj, c: Math.max(0, Math.min(n, q)), q });
+    };
+    SUBJECTS.forEach((s, i) => { if (s !== PCB) cell(`sc_${lat}_${i}`, s, COUNTS[ja][s]); });
+    PCB_SUBS.forEach((sub, k) => cell(`sc_${lat}_pcb${k}`, sub, SUB_COUNTS[ja][sub]));
+  }
+  return items;
+}
 function resetForm(){
   document.querySelectorAll("#score-body input").forEach(el => el.value = "");
   setRound("");
-  document.getElementById("in-date").value = new Date().toISOString().slice(0,10);
+  document.getElementById("in-date").value = todayStr();
   document.getElementById("in-kinshi").value = 0;
   document.getElementById("pcb-note").classList.add("hidden");
-  formDirty = false;
+  formDirty = false; baseline = {};
   updateEditUI(); updateLiveJudge();
 }
 function fillForm(r){
@@ -417,10 +443,14 @@ function fillForm(r){
 function startEdit(id){
   const r = [...allRecords, ...allDrafts].find(x => x.id === id);
   if (!r) return;
+  if (kindOf(r) !== mode){
+    if (formDirty && !confirm("入力中の内容がまだ保存されていません。破棄してこの記録を開きますか？")) return;
+    formDirty = false; setMode(kindOf(r));
+  }
   if (formDirty && !(editing && editing.id === id)
       && !confirm("入力中の内容がまだ保存されていません。破棄してこの記録を開きますか？")) return;
   editing = { id, draft: !!r.draft, round: r.round, date: r.date };
-  fillForm(r); formDirty = false;
+  fillForm(r); formDirty = false; baseline = cellSnapshot();
   clearSaveMsg(); updateEditUI(); updateLiveJudge();
   showPage("input");
 }
@@ -431,31 +461,42 @@ async function saveRecord(asDraft){
   // 一時保存は回次・日付が未入力でもできる
   if (!asDraft){
     if (!round){ msg.className="msg err"; msg.textContent = MODES[mode].what + (roundSel.value === ROUND_OTHER ? "を入力してください。" : "を選んでください。"); return; }
-    if (!date){ msg.className="msg err"; msg.textContent="解いた日を入力してください。"; return; }
+    if (!date){ msg.className="msg err"; msg.textContent="記録日を入力してください。"; return; }
   }
   const payload = { kind: mode, round, date, target: num("in-target",65), kinshi: num("in-kinshi",0), scores: readScores(), savedAt: new Date().toISOString() };
   if (asDraft) payload.draft = true;
+  const items = changedItems();
   const btns = [document.getElementById("btn-save"), document.getElementById("btn-draft")];
   btns.forEach(b => b.disabled = true);
   try {
     const blob = await encryptJSON(payload);
     const col = collection(db,"users",currentUser.uid,"records");
     const wasEditingFinal = editing && !editing.draft;
+    let recordId;
     if (editing){
+      recordId = editing.id;
       await updateDoc(doc(col, editing.id), { payload: blob, updatedAt: serverTimestamp() });
     } else {
       const ref = await addDoc(col, { createdAt: serverTimestamp(), payload: blob });
+      recordId = ref.id;
       if (asDraft) editing = { id: ref.id, draft: true };
     }
+    // 保存済みの記録を直しただけのとき（打ち間違いの修正など）は、カレンダーには記録しない
+    let logNote = "";
+    if (!wasEditingFinal && items.length){
+      try { await addAutoLog(recordId, mode, round, items); logNote = "（今日の学習としてカレンダーに記録しました）"; }
+      catch(e){ logNote = "（カレンダーへの記録には失敗しました: " + e.message + "）"; }
+    }
+    baseline = cellSnapshot();
     if (asDraft){
       // 下書きはフォームにそのまま残し、続けて入力・再度の一時保存（上書き）ができるようにする
       Object.assign(editing, { round, date });
       formDirty = false;
-      msg.className="msg ok"; msg.textContent="一時保存しました。「記録一覧」の「一時保存中」から、いつでも続きを入力できます。";
+      msg.className="msg ok"; msg.textContent="一時保存しました。「記録一覧」の「一時保存中」から、いつでも続きを入力できます。" + logNote;
       updateEditUI();
     } else {
       editing = null; resetForm();
-      msg.className="msg ok"; msg.textContent = wasEditingFinal ? "変更を保存しました。" : "保存しました。";
+      msg.className="msg ok"; msg.textContent = (wasEditingFinal ? "変更を保存しました。" : "保存しました。") + logNote;
     }
     loadRecords();
   } catch(e){ msg.className="msg err"; msg.textContent=(asDraft ? "一時保存" : "保存") + "に失敗しました: " + e.message; }
@@ -472,7 +513,7 @@ async function loadRecords(){
   allDrafts.sort((a,b)=>(b.savedAt||"").localeCompare(a.savedAt||""));
   records = mode ? allRecords.filter(r => kindOf(r) === mode) : [];
   drafts = mode ? allDrafts.filter(r => kindOf(r) === mode) : [];
-  renderChart(); renderList();
+  renderChart(); renderList(); renderCalendar();
 }
 function esc(s){ return (s||"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function fmtSaved(iso){
@@ -606,3 +647,165 @@ function renderChart(){
     options:{ scales:{ y:{ min:0, max:100, title:{ display:true, text:"得点率 %" }, grid:{ color:"#e0ecfb" } }, x:{ grid:{ display:false } } }, plugins:{ legend:{ position:"bottom" } } }
   });
 }
+// ---- 学習カレンダー ----
+// users/{uid}/logs/{YYYY-MM} に、その月の学習記録をまとめて暗号化して保存する
+// entry: { id, date, kind, round, recordId, auto, items:[{ku, subj, c, q}], memo, updatedAt }
+let logMonths = {}, calYM = todayStr().slice(0,7), calSel = todayStr(), logEdit = null;
+const logRef = ym => doc(db,"users",currentUser.uid,"logs",ym);
+async function loadLogs(){
+  const snap = await getDocs(collection(db,"users",currentUser.uid,"logs"));
+  const m = {};
+  for (const dd of snap.docs){ try { m[dd.id] = (await decryptJSON(dd.data().payload)).entries || []; } catch(e){} }
+  logMonths = m; renderCalendar();
+}
+// 複数の月のデータを読み、fn で書き換えてまとめて保存する（別の端末と同時に書いても消えないようトランザクションで）
+async function mutateMonths(yms, fn){
+  yms = [...new Set(yms)];
+  const result = await runTransaction(db, async tx => {
+    const m = {};
+    for (const ym of yms){
+      const snap = await tx.get(logRef(ym));
+      m[ym] = snap.exists() ? ((await decryptJSON(snap.data().payload)).entries || []) : [];
+    }
+    fn(m);
+    for (const ym of yms){
+      if (m[ym].length) tx.set(logRef(ym), { payload: await encryptJSON({ entries: m[ym] }), updatedAt: serverTimestamp() });
+      else tx.delete(logRef(ym));
+    }
+    return m;
+  });
+  Object.assign(logMonths, result);
+  renderCalendar();
+}
+async function addAutoLog(recordId, kind, round, items){
+  const date = todayStr(), ym = date.slice(0,7);
+  await mutateMonths([ym], m => {
+    let e = m[ym].find(x => x.date === date && x.recordId === recordId && x.auto);
+    if (!e){ e = { id: crypto.randomUUID(), date, kind, round: "", recordId, auto: true, items: [], memo: "" }; m[ym].push(e); }
+    if (!e.titleEdited) e.round = round || e.round || "";
+    for (const it of items){
+      const i = e.items.findIndex(x => x.ku === it.ku && x.subj === it.subj);
+      if (i >= 0) e.items[i] = it; else e.items.push(it);
+    }
+    e.updatedAt = new Date().toISOString();
+  });
+}
+const entriesOn = date => (logMonths[date.slice(0,7)] || []).filter(e => e.date === date);
+const recordsOn = date => allRecords.filter(r => r.date === date);
+const KIND_SHORT = { kako:"過去問", moshi:"模擬試験" };
+const WEEK = ["日","月","火","水","木","金","土"];
+function itemsText(items){
+  return ["必須","理論","実践"].map(ku => {
+    const xs = (items || []).filter(x => x.ku === ku);
+    return xs.length ? `<li>${ku}：${xs.map(x => `${esc(x.subj)} ${x.c}/${x.q}`).join("、")}</li>` : "";
+  }).join("");
+}
+function renderCalendar(){
+  const grid = document.getElementById("cal-grid");
+  if (!grid || document.getElementById("page-calendar").classList.contains("hidden")) return;
+  const [y, m] = calYM.split("-").map(Number);
+  document.getElementById("cal-title").textContent = `${y}年${m}月`;
+  const first = new Date(y, m - 1, 1).getDay(), days = new Date(y, m, 0).getDate(), today = todayStr();
+  let html = '<span class="cal-cell empty"></span>'.repeat(first);
+  for (let d = 1; d <= days; d++){
+    const date = ymd(new Date(y, m - 1, d));
+    const nLog = entriesOn(date).length, nRec = recordsOn(date).length;
+    const dots = '<span class="cal-dot"></span>'.repeat(Math.min(nLog, 4)) + '<span class="cal-dot rec"></span>'.repeat(Math.min(nRec, 3));
+    const cls = ["cal-cell", date === today ? "today" : "", date === calSel ? "selected" : "", nLog ? "has" : ""].join(" ");
+    html += `<button class="${cls}" data-date="${date}"><span>${d}</span><span class="cal-dots">${dots}</span></button>`;
+  }
+  grid.innerHTML = html;
+  grid.querySelectorAll("button.cal-cell").forEach(b => b.onclick = () => { calSel = b.dataset.date; logEdit = null; renderCalendar(); });
+  renderDay();
+}
+function renderDay(){
+  const box = document.getElementById("cal-day"), date = calSel;
+  const d = new Date(date + "T00:00:00");
+  const logs = entriesOn(date), recs = recordsOn(date);
+  let html = `<h3>${d.getMonth()+1}月${d.getDate()}日（${WEEK[d.getDay()]}）の学習</h3>`;
+  for (const e of logs){
+    if (logEdit && logEdit.id === e.id){ html += editFormHTML(); continue; }
+    const kind = KIND_SHORT[e.kind] || "メモ";
+    html += `<div class="log">
+      <div><span class="log-kind">${kind}</span><span class="log-title">${esc(e.round) || (e.kind ? "（回次未入力）" : "")}</span></div>
+      ${e.items && e.items.length ? `<ul class="log-items">${itemsText(e.items)}</ul>` : ""}
+      ${e.memo ? `<p class="log-memo">${esc(e.memo)}</p>` : ""}
+      <div class="log-actions"><button class="btn-ghost edit" data-act="edit" data-id="${e.id}">編集</button><button class="btn-ghost del" data-act="del" data-id="${e.id}">削除</button></div>
+    </div>`;
+  }
+  if (logEdit && logEdit.isNew) html += editFormHTML();
+  for (const r of recs){
+    const j = judge(r.scores, r.target??65, r.kinshi??0);
+    html += `<div class="log saved">
+      <div><span class="log-kind">${KIND_SHORT[kindOf(r)]}</span><span class="log-title">${esc(r.round)}</span>（記録日がこの日の採点記録）</div>
+      <p class="log-memo">総得点 ${j.totalPct.toFixed(1)}％ ・ 必須 ${j.hisPct.toFixed(1)}％</p>
+      <div class="log-actions"><button class="btn-ghost edit" data-act="open" data-id="${r.id}">記録を開く</button></div>
+    </div>`;
+  }
+  if (!logs.length && !recs.length && !(logEdit && logEdit.isNew)) html += '<p class="note">この日の記録はまだありません。</p>';
+  if (!logEdit) html += '<button class="btn-ghost" data-act="new">＋ この日にメモを追加</button>';
+  html += '<div id="log-msg"></div>';
+  box.innerHTML = html;
+  box.querySelectorAll("[data-act]").forEach(b => b.onclick = () => dayAction(b.dataset.act, b.dataset.id, b.dataset.i));
+}
+function editFormHTML(){
+  const e = logEdit;
+  const items = e.items.map((x, i) => `<div class="item-row"><span>${x.ku}：${esc(x.subj)} ${x.c}/${x.q}</span><button class="btn-ghost del" data-act="rmitem" data-i="${i}">削除</button></div>`).join("");
+  return `<div class="log log-edit">
+    <label>日付</label><input type="date" id="le-date" value="${esc(e.date)}">
+    <label>タイトル（回次など）</label><input type="text" id="le-round" value="${esc(e.round)}" placeholder="例：第110回">
+    ${e.items.length ? `<label>解いた科目</label>${items}` : ""}
+    <label>メモ</label><textarea id="le-memo" placeholder="例：薬理の復習。間違えた問題を解き直す">${esc(e.memo)}</textarea>
+    <div class="log-actions"><button class="btn-ghost" data-act="cancel">キャンセル</button><button class="btn-ghost edit" data-act="save">保存</button></div>
+  </div>`;
+}
+function readEditForm(){
+  if (!logEdit || !document.getElementById("le-date")) return;
+  logEdit.date = document.getElementById("le-date").value;
+  logEdit.round = document.getElementById("le-round").value.trim();
+  logEdit.memo = document.getElementById("le-memo").value.trim();
+}
+async function dayAction(act, id, i){
+  const msg = () => document.getElementById("log-msg");
+  const fail = (t, e) => { const m = msg(); if (m){ m.className = "msg err"; m.textContent = t + (e ? ": " + e.message : ""); } };
+  if (act === "open"){ startEdit(id); return; }
+  if (act === "new"){ logEdit = { id: crypto.randomUUID(), isNew: true, date: calSel, kind: null, round: "", items: [], memo: "" }; renderDay(); document.getElementById("le-memo").focus(); return; }
+  if (act === "edit"){ const e = entriesOn(calSel).find(x => x.id === id); if (!e) return; logEdit = { ...e, items: [...(e.items || [])], memo: e.memo || "", round: e.round || "", origDate: e.date }; renderDay(); return; }
+  if (act === "cancel"){ logEdit = null; renderDay(); return; }
+  if (act === "rmitem"){ readEditForm(); logEdit.items.splice(+i, 1); renderDay(); return; }
+  if (act === "del"){
+    if (!confirm("このカレンダーの記録を削除しますか？\n（採点の記録そのものは消えません）")) return;
+    const ym = calSel.slice(0,7);
+    try { await mutateMonths([ym], m => { m[ym] = m[ym].filter(x => x.id !== id); }); } catch(e){ fail("削除に失敗しました", e); }
+    return;
+  }
+  if (act === "save"){
+    readEditForm();
+    const e = logEdit;
+    if (!e.date){ fail("日付を入力してください。"); return; }
+    if (!e.items.length && !e.memo && !e.round){ fail("タイトルかメモを入力してください。"); return; }
+    const oldYm = (e.origDate || e.date).slice(0,7), newYm = e.date.slice(0,7);
+    const prev = e.isNew ? null : entriesOn(e.origDate).find(x => x.id === e.id);
+    const entry = { id: e.id, date: e.date, kind: e.kind || null, round: e.round, recordId: e.recordId || null, auto: !!e.auto,
+      items: e.items, memo: e.memo, updatedAt: new Date().toISOString(), titleEdited: !!(prev && (prev.titleEdited || prev.round !== e.round)) };
+    try {
+      await mutateMonths([oldYm, newYm], m => {
+        m[oldYm] = m[oldYm].filter(x => x.id !== e.id);
+        m[newYm].push(entry);
+      });
+      logEdit = null;
+      if (e.date !== calSel){ calSel = e.date; calYM = newYm; }
+      renderCalendar();
+    } catch(err){ fail("保存に失敗しました", err); }
+  }
+}
+// 月を移動したら、その月の今日（なければ1日）を選ぶ
+function moveMonth(delta){
+  const [y,m] = calYM.split("-").map(Number);
+  calYM = ymd(new Date(y, m - 1 + delta, 1)).slice(0,7);
+  calSel = todayStr().startsWith(calYM) ? todayStr() : calYM + "-01";
+  logEdit = null; renderCalendar();
+}
+document.getElementById("cal-prev").onclick = () => moveMonth(-1);
+document.getElementById("cal-next").onclick = () => moveMonth(1);
+document.getElementById("cal-today").onclick = () => { calSel = todayStr(); calYM = calSel.slice(0,7); logEdit = null; renderCalendar(); };

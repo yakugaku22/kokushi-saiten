@@ -68,6 +68,7 @@
       <button class="nav-item mode-only" data-page="chart"><span class="nav-ico">📈</span>成績の推移</button>
       <button class="nav-item mode-only" data-page="list"><span class="nav-ico">☰</span>記録一覧</button>
       <div class="drawer-sep"></div>
+      <button class="nav-item" data-page="calendar"><span class="nav-ico">📅</span>学習カレンダー</button>
       <button class="nav-item" data-page="pass"><span class="nav-ico">🔑</span>パスフレーズを変更</button>
       <div class="drawer-foot"><button class="btn-ghost btn-logout">ログアウト</button></div>
     </nav>
@@ -98,7 +99,7 @@
           <select id="in-round-sel"></select>
           <input type="text" id="in-round" class="hidden" style="margin-top:8px">
         </div>
-        <div><label>解いた日</label><input type="date" id="in-date"></div>
+        <div><label>記録日</label><input type="date" id="in-date"></div>
         <div><label>合格目標ライン（総得点％）</label><input type="number" id="in-target" value="65" min="0" max="100"></div>
         <div><label>禁忌肢を選んだ数</label><input type="number" id="in-kinshi" value="0" min="0"></div>
       </div>
@@ -144,6 +145,20 @@
       </div>
       <h2>記録一覧</h2>
       <div id="record-list"></div>
+    </section>
+
+    <section class="card page hidden" id="page-calendar">
+      <h2>学習カレンダー</h2>
+      <p class="note">採点を保存・一時保存すると、その日に入力した科目が自動でカレンダーに記録されます。日付を押すと内容の確認・編集ができます。</p>
+      <div class="cal-head">
+        <button id="cal-prev" class="btn-ghost" aria-label="前の月">‹</button>
+        <strong id="cal-title"></strong>
+        <button id="cal-next" class="btn-ghost" aria-label="次の月">›</button>
+      </div>
+      <div class="cal-grid cal-week"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
+      <div class="cal-grid" id="cal-grid"></div>
+      <div class="cal-today-row"><button id="cal-today" class="btn-ghost">今日に戻る</button></div>
+      <div id="cal-day" class="cal-day"></div>
     </section>
 
     <section class="card page hidden" id="page-pass">

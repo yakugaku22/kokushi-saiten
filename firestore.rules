@@ -6,6 +6,9 @@ service cloud.firestore {
       match /records/{recordId} {
         allow read, write: if request.auth != null && request.auth.uid == uid;
       }
+      match /logs/{month} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
     }
   }
 }
