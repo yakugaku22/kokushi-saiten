@@ -18,6 +18,10 @@ body {
   background:linear-gradient(135deg,#60a5fa,#3b82f6); color:#fff; font-weight:800; font-size:20px;
   box-shadow:0 4px 12px rgba(59,130,246,0.3);
 }
+button.brand-mark { border:0; padding:0; cursor:default; }
+body.in-main button.brand-mark { cursor:pointer; transition:transform .15s, box-shadow .15s; }
+body.in-main button.brand-mark:hover { transform:translateY(-1px); box-shadow:0 6px 16px rgba(59,130,246,0.4); }
+button.brand-mark:focus-visible { outline:3px solid rgba(59,130,246,0.4); outline-offset:2px; }
 h1 { font-size:19px; margin:0; color:#1e40af; letter-spacing:0.02em; }
 h2 { font-size:16px; margin:0 0 14px; padding-left:10px; border-left:4px solid var(--accent); color:#1e40af; }
 .sub { color:var(--muted); font-size:12px; margin:0; }

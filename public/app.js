@@ -44,6 +44,7 @@ const views = ["loading","login","setpass","unlock","main"];
 function show(name){
   for (const v of views) document.getElementById("view-"+v).classList.toggle("hidden", v !== name);
   document.getElementById("btn-menu").classList.toggle("hidden", name !== "main");
+  document.body.classList.toggle("in-main", name === "main");
 }
 function setWho(u){
   for (const id of ["who1","who2","who3"]) document.getElementById(id).textContent = u ? u.email : "";
@@ -239,6 +240,8 @@ function showPage(name){
   setMenu(false); window.scrollTo(0,0);
 }
 for (const b of document.querySelectorAll(".nav-item")) b.onclick = () => showPage(b.dataset.page);
+// 左上のアイコンを押すとホーム（過去問／模擬試験の選択）へ。ログイン前などメイン画面以外では何もしない
+document.getElementById("btn-brand").onclick = () => { if (document.body.classList.contains("in-main")) showPage("home"); };
 
 // ---- メイン画面 ----
 function enterMain(){ editing = null; formDirty = false; roundSel.dataset.mode = ""; setMode(null); show("main"); showPage("home"); initMain(); }
