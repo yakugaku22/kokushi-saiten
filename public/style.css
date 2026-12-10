@@ -180,6 +180,22 @@ body:not(.has-mode) .mode-only { display:none; }
 .rec-main { min-width:130px; }
 .rec-date { color:var(--muted); font-size:12px; margin-left:8px; }
 .rec-score { flex:1; font-size:14px; }
+.edit { color:var(--accent-dark); border-color:#bfdbfe; }
+.rec-actions { display:flex; gap:6px; }
+.rec.draft { background:#fffbeb; border-color:#fde68a; }
+.badge.draft { background:#fef3c7; color:#92400e; }
+
+/* 編集・一時保存 */
+.edit-banner {
+  display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+  background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:12px; padding:10px 12px; margin-bottom:14px; font-size:14px; font-weight:600;
+}
+.save-row { display:flex; gap:10px; }
+.save-row .btn-primary { flex:2; }
+.btn-secondary { flex:1; background:#fff; color:var(--accent-dark); border:1px solid #bfdbfe; }
+.btn-secondary:hover { background:var(--accent-soft); }
+.btn-secondary:disabled { opacity:0.6; cursor:wait; }
+#pcb-note { margin:0 0 12px; }
 .del { color:#b91c1c; border-color:#fecaca; }
 .del:hover { background:#fef2f2; }
 

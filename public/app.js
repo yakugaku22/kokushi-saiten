@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, addDoc, getDocs, deleteDoc, collection, serverTimestamp, writeBatch }
+import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, getDocs, deleteDoc, collection, serverTimestamp, writeBatch }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 // ▼▼▼ Firebase 設定（kokushi-saiten2）▼▼▼
@@ -166,7 +166,7 @@ document.getElementById("btn-forgot").onclick = async () => {
     }
     await deleteDoc(doc(db,"users",uid)); // salt / verifier を削除
     try { await clearKey(uid); } catch(e){}
-    cryptoKey = null; records = []; allRecords = [];
+    cryptoKey = null; records = []; allRecords = []; drafts = []; allDrafts = [];
     for (const id of ["pass1","pass2","pass-unlock"]) document.getElementById(id).value = "";
     const sm = document.getElementById("setpass-msg");
     sm.className="msg ok"; sm.textContent="古いデータを削除しました。新しいパスフレーズを設定してください。";
@@ -231,7 +231,7 @@ function showPage(name){
 for (const b of document.querySelectorAll(".nav-item")) b.onclick = () => showPage(b.dataset.page);
 
 // ---- メイン画面 ----
-function enterMain(){ setMode(null); show("main"); showPage("home"); initMain(); }
+function enterMain(){ editing = null; formDirty = false; roundSel.dataset.mode = ""; setMode(null); show("main"); showPage("home"); initMain(); }
 
 // ---- 記録の種類（過去問 / 模擬試験）----
 const MODES = {
@@ -241,27 +241,44 @@ const MODES = {
            options: ["第1回国家試験対策模擬試験","第2回国家試験対策模擬試験①","第2回国家試験対策模擬試験②",
                      "第3回国家試験対策模擬試験","第4回国家試験対策模擬試験","第5回国家試験対策模擬試験"] },
 };
-let mode = null, allRecords = [];
+let mode = null, allRecords = [], allDrafts = [], drafts = [];
 const kindOf = r => r.kind === "moshi" ? "moshi" : "kako"; // kind のない古い記録は過去問扱い
 function setMode(m){
+  if (m !== mode){ editing = null; formDirty = false; }
   mode = m;
   document.body.classList.toggle("has-mode", !!m);
   const label = m ? MODES[m].label : "";
   document.getElementById("drawer-mode").textContent = label;
   for (const el of document.querySelectorAll(".mode-chip")) el.textContent = label;
   if (!m) return;
-  buildRoundOptions();
+  const changed = roundSel.dataset.mode !== m;
+  if (changed){ buildRoundOptions(); roundSel.dataset.mode = m; if (tableBuilt) resetForm(); }
   records = allRecords.filter(r => kindOf(r) === m);
+  drafts = allDrafts.filter(r => kindOf(r) === m);
   renderChart(); renderList();
 }
-for (const b of document.querySelectorAll(".home-card")) b.onclick = () => { setMode(b.dataset.mode); showPage("input"); };
+for (const b of document.querySelectorAll(".home-card")) b.onclick = () => {
+  if (b.dataset.mode !== mode && formDirty
+      && !confirm("入力中の内容がまだ保存されていません。\n記録の種類を切り替えると、入力中の内容は消えます。よろしいですか？\n（残したい場合は「キャンセル」を押して「一時保存」してください）")) return;
+  setMode(b.dataset.mode); showPage("input");
+};
 function initMain(){
   if (!tableBuilt){
     buildTable(); tableBuilt = true;
     document.getElementById("score-body").addEventListener("input", updateLiveJudge);
     document.getElementById("in-target").addEventListener("input", updateLiveJudge);
     document.getElementById("in-kinshi").addEventListener("input", updateLiveJudge);
-    document.getElementById("btn-save").onclick = saveRecord;
+    document.getElementById("btn-save").onclick = () => saveRecord(false);
+    document.getElementById("btn-draft").onclick = () => saveRecord(true);
+    document.getElementById("btn-cancel-edit").onclick = () => {
+      if (formDirty && !confirm("編集中の変更はまだ保存されていません。破棄して新しい入力に切り替えますか？")) return;
+      editing = null; resetForm(); clearSaveMsg();
+    };
+    for (const id of ["in-round-sel","in-round","in-date","in-target","in-kinshi"])
+      document.getElementById(id).addEventListener("input", () => { formDirty = true; });
+    document.getElementById("score-body").addEventListener("input", () => { formDirty = true; });
+    // 未保存の入力があるときは、ページを閉じる前に確認する
+    window.addEventListener("beforeunload", e => { if (formDirty){ e.preventDefault(); e.returnValue = ""; } });
   }
   const d = document.getElementById("in-date"); if (!d.value) d.value = new Date().toISOString().slice(0,10);
   updateLiveJudge();
@@ -347,35 +364,139 @@ roundSel.addEventListener("change", () => {
 function getRound(){
   return roundSel.value === ROUND_OTHER ? roundText.value.trim() : roundSel.value;
 }
-async function saveRecord(){
-  const msg = document.getElementById("save-msg"); msg.className=""; msg.textContent="";
+// ---- 編集・一時保存 ----
+// editing: 編集中の記録 { id, draft, round, date }（新規入力のときは null）
+let editing = null, formDirty = false;
+function clearSaveMsg(){ const m = document.getElementById("save-msg"); m.className=""; m.textContent=""; }
+function setRound(v){
+  v = v || "";
+  if (!v){ roundSel.value = ""; roundText.value = ""; roundText.classList.add("hidden"); return; }
+  if (MODES[mode].options.includes(v)){ roundSel.value = v; roundText.value = ""; roundText.classList.add("hidden"); }
+  else { roundSel.value = ROUND_OTHER; roundText.value = v; roundText.classList.remove("hidden"); }
+}
+function updateEditUI(){
+  const banner = document.getElementById("edit-banner"), save = document.getElementById("btn-save"), draft = document.getElementById("btn-draft");
+  banner.classList.toggle("hidden", !editing);
+  if (editing){
+    const name = editing.round || "（回次未入力）";
+    document.getElementById("edit-banner-text").textContent = editing.draft
+      ? `一時保存した「${name}」の続きを入力中` : `「${name}（${editing.date || ""}）」を編集中`;
+  }
+  save.textContent = editing && !editing.draft ? "変更を保存する" : "この回を保存する";
+  // 保存済みの記録を編集中は「一時保存」を出さない（下書きに戻すとグラフから消えてしまうため）
+  draft.classList.toggle("hidden", !!(editing && !editing.draft));
+}
+function resetForm(){
+  document.querySelectorAll("#score-body input").forEach(el => el.value = "");
+  setRound("");
+  document.getElementById("in-date").value = new Date().toISOString().slice(0,10);
+  document.getElementById("in-kinshi").value = 0;
+  document.getElementById("pcb-note").classList.add("hidden");
+  formDirty = false;
+  updateEditUI(); updateLiveJudge();
+}
+function fillForm(r){
+  setRound(r.round);
+  document.getElementById("in-date").value = r.date || "";
+  document.getElementById("in-target").value = r.target ?? 65;
+  document.getElementById("in-kinshi").value = r.kinshi ?? 0;
+  const sc = r.scores || {};
+  const put = (id, v) => { const el = document.getElementById(id); if (el) el.value = (v === undefined || v === null || v === "") ? "" : v; };
+  for (const [ja,lat] of KU){
+    SUBJECTS.forEach((s, i) => { if (s !== PCB) put(`sc_${lat}_${i}`, sc[ja]?.[s]); });
+    PCB_SUBS.forEach((sub, k) => put(`sc_${lat}_pcb${k}`, sc[ja]?.[sub]));
+  }
+  // 内訳入力の追加前に保存した記録は、物理・化学・生物の合計しかないので入れ直してもらう
+  const note = document.getElementById("pcb-note");
+  if (r.scores && !hasDetail(r)){
+    const t = KU.map(([ja]) => `${ja} ${sc[ja]?.[PCB] || 0}問`).join("／");
+    note.textContent = `この記録には物理・化学・生物の内訳がありません（保存されていた合計：${t}）。内訳を入力し直してから保存してください。`;
+    note.classList.remove("hidden");
+  } else note.classList.add("hidden");
+}
+function startEdit(id){
+  const r = [...allRecords, ...allDrafts].find(x => x.id === id);
+  if (!r) return;
+  if (formDirty && !(editing && editing.id === id)
+      && !confirm("入力中の内容がまだ保存されていません。破棄してこの記録を開きますか？")) return;
+  editing = { id, draft: !!r.draft, round: r.round, date: r.date };
+  fillForm(r); formDirty = false;
+  clearSaveMsg(); updateEditUI(); updateLiveJudge();
+  showPage("input");
+}
+async function saveRecord(asDraft){
+  const msg = document.getElementById("save-msg"); clearSaveMsg();
   const round = getRound();
   const date = document.getElementById("in-date").value;
-  if (!round){ msg.className="msg err"; msg.textContent = MODES[mode].what + (roundSel.value === ROUND_OTHER ? "を入力してください。" : "を選んでください。"); return; }
-  if (!date){ msg.className="msg err"; msg.textContent="解いた日を入力してください。"; return; }
-  const payload = { kind: mode, round, date, target: num("in-target",65), kinshi: num("in-kinshi",0), scores: readScores() };
+  // 一時保存は回次・日付が未入力でもできる
+  if (!asDraft){
+    if (!round){ msg.className="msg err"; msg.textContent = MODES[mode].what + (roundSel.value === ROUND_OTHER ? "を入力してください。" : "を選んでください。"); return; }
+    if (!date){ msg.className="msg err"; msg.textContent="解いた日を入力してください。"; return; }
+  }
+  const payload = { kind: mode, round, date, target: num("in-target",65), kinshi: num("in-kinshi",0), scores: readScores(), savedAt: new Date().toISOString() };
+  if (asDraft) payload.draft = true;
+  const btns = [document.getElementById("btn-save"), document.getElementById("btn-draft")];
+  btns.forEach(b => b.disabled = true);
   try {
     const blob = await encryptJSON(payload);
-    await addDoc(collection(db,"users",currentUser.uid,"records"), { createdAt: serverTimestamp(), payload: blob });
-    msg.className="msg ok"; msg.textContent="保存しました。";
-    document.querySelectorAll("#score-body input").forEach(el=>el.value="");
-    roundSel.value = ""; roundText.value = ""; roundText.classList.add("hidden");
-    updateLiveJudge(); loadRecords();
-  } catch(e){ msg.className="msg err"; msg.textContent="保存に失敗しました: " + e.message; }
+    const col = collection(db,"users",currentUser.uid,"records");
+    const wasEditingFinal = editing && !editing.draft;
+    if (editing){
+      await updateDoc(doc(col, editing.id), { payload: blob, updatedAt: serverTimestamp() });
+    } else {
+      const ref = await addDoc(col, { createdAt: serverTimestamp(), payload: blob });
+      if (asDraft) editing = { id: ref.id, draft: true };
+    }
+    if (asDraft){
+      // 下書きはフォームにそのまま残し、続けて入力・再度の一時保存（上書き）ができるようにする
+      Object.assign(editing, { round, date });
+      formDirty = false;
+      msg.className="msg ok"; msg.textContent="一時保存しました。「記録一覧」の「一時保存中」から、いつでも続きを入力できます。";
+      updateEditUI();
+    } else {
+      editing = null; resetForm();
+      msg.className="msg ok"; msg.textContent = wasEditingFinal ? "変更を保存しました。" : "保存しました。";
+    }
+    loadRecords();
+  } catch(e){ msg.className="msg err"; msg.textContent=(asDraft ? "一時保存" : "保存") + "に失敗しました: " + e.message; }
+  finally { btns.forEach(b => b.disabled = false); }
 }
 async function loadRecords(){
   const snap = await getDocs(collection(db,"users",currentUser.uid,"records"));
-  allRecords = [];
+  allRecords = []; allDrafts = [];
   for (const dd of snap.docs){ try {
     const p = await decryptJSON(dd.data().payload);
-    if (p && p.scores) allRecords.push({ id: dd.id, ...p });
+    if (p && p.scores) (p.draft ? allDrafts : allRecords).push({ id: dd.id, ...p });
   } catch(e){} }
   allRecords.sort((a,b)=>(a.date||"").localeCompare(b.date||""));
+  allDrafts.sort((a,b)=>(b.savedAt||"").localeCompare(a.savedAt||""));
   records = mode ? allRecords.filter(r => kindOf(r) === mode) : [];
+  drafts = mode ? allDrafts.filter(r => kindOf(r) === mode) : [];
   renderChart(); renderList();
 }
 function esc(s){ return (s||"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function fmtSaved(iso){
+  if (!iso) return "";
+  const d = new Date(iso); if (isNaN(d)) return "";
+  const p = n => String(n).padStart(2,"0");
+  return `${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function renderDrafts(){
+  const box = document.getElementById("draft-box"), el = document.getElementById("draft-list");
+  box.classList.toggle("hidden", !drafts.length);
+  el.innerHTML = drafts.map(r => {
+    const j = judge(r.scores, r.target??65, r.kinshi??0);
+    return `<div class="rec draft">
+      <div class="rec-main"><strong>${esc(r.round) || "（回次未入力）"}</strong><span class="rec-date">${esc(r.date)}</span></div>
+      <div class="rec-score"><span class="badge draft">一時保存</span> ここまで ${j.totalCorrect}問正解 <span class="rec-date">最終保存 ${esc(fmtSaved(r.savedAt))}</span></div>
+      <div class="rec-actions"><button class="btn-ghost edit" data-id="${r.id}">続きを入力</button><button class="btn-ghost del" data-id="${r.id}">削除</button></div>
+    </div>`;
+  }).join("");
+  el.querySelectorAll(".edit").forEach(b => b.onclick = () => startEdit(b.dataset.id));
+  el.querySelectorAll(".del").forEach(b => b.onclick = () => delRecord(b.dataset.id));
+}
 function renderList(){
+  renderDrafts();
   const el = document.getElementById("record-list");
   if (!records.length){ el.innerHTML = '<p class="note">まだ記録がありません。</p>'; return; }
   el.innerHTML = [...records].reverse().map(r=>{
@@ -384,14 +505,17 @@ function renderList(){
     return `<div class="rec">
       <div class="rec-main"><strong>${esc(r.round)}</strong><span class="rec-date">${esc(r.date)}</span></div>
       <div class="rec-score">総得点 ${j.totalPct.toFixed(1)}％ ・ 必須 ${j.hisPct.toFixed(1)}％ ${badge}</div>
-      <button class="btn-ghost del" data-id="${r.id}">削除</button>
+      <div class="rec-actions"><button class="btn-ghost edit" data-id="${r.id}">編集</button><button class="btn-ghost del" data-id="${r.id}">削除</button></div>
     </div>`;
   }).join("");
+  el.querySelectorAll(".edit").forEach(b=> b.onclick = ()=>startEdit(b.dataset.id));
   el.querySelectorAll(".del").forEach(b=> b.onclick = ()=>delRecord(b.dataset.id));
 }
 async function delRecord(id){
   if (!confirm("この記録を削除しますか？")) return;
   await deleteDoc(doc(db,"users",currentUser.uid,"records",id));
+  // 編集中の記録を消した場合は、入力内容は残したまま新規入力扱いに戻す
+  if (editing && editing.id === id){ editing = null; updateEditUI(); }
   loadRecords();
 }
 // ---- 科目別の正答率 ----

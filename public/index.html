@@ -89,6 +89,10 @@
     <section class="card page hidden" id="page-input">
       <div class="mode-chip"></div>
       <h2>採点を記録する</h2>
+      <div id="edit-banner" class="edit-banner hidden">
+        <span id="edit-banner-text"></span>
+        <button id="btn-cancel-edit" class="btn-ghost">やめて新しく入力</button>
+      </div>
       <div class="grid2">
         <div><label>回次</label>
           <select id="in-round-sel"></select>
@@ -105,7 +109,11 @@
         </table>
       </div>
       <div id="live-judge" class="judge"></div>
-      <button id="btn-save" class="btn-primary">この回を保存する</button>
+      <div id="pcb-note" class="msg err hidden"></div>
+      <div class="save-row">
+        <button id="btn-draft" class="btn-secondary">一時保存</button>
+        <button id="btn-save" class="btn-primary">この回を保存する</button>
+      </div>
       <div id="save-msg"></div>
     </section>
 
@@ -129,6 +137,11 @@
 
     <section class="card page hidden" id="page-list">
       <div class="mode-chip"></div>
+      <div id="draft-box" class="hidden">
+        <h2>一時保存中（入力の途中）</h2>
+        <div id="draft-list"></div>
+        <div class="spacer"></div>
+      </div>
       <h2>記録一覧</h2>
       <div id="record-list"></div>
     </section>
