@@ -353,6 +353,29 @@ function updateLiveJudge(){
       <li>禁忌肢：${kinshi}問 ${j.kinshiPass?'<span class="ok">OK</span>':'<span class="ng">3問以上は不合格</span>'}</li>
     </ul>
     <p class="note">※合否は全345問を解いた前提の判定です。一部だけ解いた回は、上の得点率を目安にしてください。</p>`;
+  renderCutoff(sc, j, target, kinshi);
+}
+// 足切り・合格ラインの一覧（開閉式）
+function renderCutoff(sc, j, target, kinshi){
+  const mark = ok => ok ? '<span class="ok">クリア</span>' : '<span class="ng">未達</span>';
+  const rows = SUBJECTS.map(s => {
+    const q = COUNTS.必須[s], line = Math.ceil(q*0.3), c = sc.必須[s]||0;
+    return `<tr><th class="subj">${s}</th><td>${q}問</td><td>${line}問以上</td><td>${c}問</td><td>${mark(c >= line)}</td></tr>`;
+  }).join("");
+  const hisLine = Math.ceil(j.hisQ*0.7), totalLine = Math.ceil(j.totalQ*target/100);
+  document.getElementById("cutoff-body").innerHTML = `
+    <div class="table-wrap"><table class="cutoff-table">
+      <thead><tr><th>基準</th><th>問題数</th><th>ライン</th><th>あなた</th><th>判定</th></tr></thead>
+      <tbody>
+        <tr class="group-row"><th colspan="5">必須問題の科目別足切り（各科目30％以上）</th></tr>
+        ${rows}
+        <tr class="group-row"><th colspan="5">全体の基準</th></tr>
+        <tr><th class="subj">必須問題 全体（70％以上）</th><td>${j.hisQ}問</td><td>${hisLine}問以上</td><td>${j.hisCorrect}問</td><td>${mark(j.hisOverall)}</td></tr>
+        <tr><th class="subj">総得点（目標${target}％）</th><td>${j.totalQ}問</td><td>${totalLine}問以上</td><td>${j.totalCorrect}問</td><td>${mark(j.totalPass)}</td></tr>
+        <tr><th class="subj">禁忌肢</th><td>—</td><td>2問以下</td><td>${kinshi}問</td><td>${mark(j.kinshiPass)}</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">※総得点の合格ラインは実際の試験では回ごとに変わります（平均点と標準偏差による相対基準）。ここでは上で入力した「合格目標ライン」で計算しています。</p>`;
 }
 // ---- 回次の選択（記録の種類ごとの選択肢＋その他）----
 const ROUND_OTHER = "__other__";

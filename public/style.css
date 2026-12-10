@@ -142,16 +142,16 @@ body:not(.has-mode) .mode-only { display:none; }
 
 /* 採点表 */
 .table-wrap { overflow-x:auto; margin-bottom:16px; border-radius:12px; border:1px solid var(--line); }
-#score-table { width:100%; border-collapse:collapse; font-size:14px; }
-#score-table th,#score-table td { border-bottom:1px solid var(--line); border-right:1px solid var(--line); padding:6px 8px; text-align:center; }
-#score-table tr > :last-child { border-right:none; }
-#score-table tbody tr:last-child > * { border-bottom:none; }
-#score-table thead th { background:#dbeafe; color:#1e40af; }
+#score-table, .cutoff-table { width:100%; border-collapse:collapse; font-size:14px; }
+#score-table th,#score-table td,.cutoff-table th,.cutoff-table td { border-bottom:1px solid var(--line); border-right:1px solid var(--line); padding:6px 8px; text-align:center; }
+#score-table tr > :last-child, .cutoff-table tr > :last-child { border-right:none; }
+#score-table tbody tr:last-child > *, .cutoff-table tbody tr:last-child > * { border-bottom:none; }
+#score-table thead th, .cutoff-table thead th { background:#dbeafe; color:#1e40af; }
 #score-table tbody tr:nth-child(even) { background:#f7fbff; }
-#score-table th.subj { text-align:left; white-space:nowrap; font-weight:600; }
+#score-table th.subj, .cutoff-table th.subj { text-align:left; white-space:nowrap; font-weight:600; }
 #score-table td.muted { color:#bfd3ea; }
 #score-table input { width:58px; padding:5px; text-align:center; }
-#score-table .group-row th, #score-table .group-row td { background:#eef6ff; font-weight:700; color:#1e40af; }
+#score-table .group-row th, #score-table .group-row td, .cutoff-table .group-row th { background:#eef6ff; font-weight:700; color:#1e40af; }
 #score-table .auto { display:block; font-size:10px; font-weight:600; color:var(--muted); }
 #score-table .sub-row th.subj { padding-left:18px; font-weight:500; color:var(--muted); }
 .subj-legend { font-size:11px; color:var(--muted); margin:0 0 8px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
@@ -165,6 +165,14 @@ body:not(.has-mode) .mode-only { display:none; }
 .judge { background:var(--accent-soft); border:1px solid #cfe2fb; border-radius:12px; padding:14px; margin-bottom:16px; }
 .judge-list { margin:10px 0 0; padding-left:18px; font-size:14px; }
 .judge-list li { margin:4px 0; }
+.cutoff { border:1px solid var(--line); border-radius:12px; margin:-6px 0 16px; background:#fff; }
+.cutoff > summary { cursor:pointer; padding:12px 14px; font-size:14px; font-weight:600; color:var(--accent, #2563eb); list-style:none; display:flex; align-items:center; gap:8px; }
+.cutoff > summary::-webkit-details-marker { display:none; }
+.cutoff > summary::before { content:"▸"; transition:transform .15s; display:inline-block; }
+.cutoff[open] > summary::before { transform:rotate(90deg); }
+.cutoff > summary + div { padding:0 14px 12px; }
+.cutoff-table th[colspan] { text-align:left; }
+.cutoff .table-wrap { margin-bottom:8px; }
 .badge { display:inline-block; padding:4px 12px; border-radius:999px; font-size:13px; font-weight:700; }
 .badge.pass { background:#d1fae5; color:#047857; }
 .badge.fail { background:#fee2e2; color:#b91c1c; }
