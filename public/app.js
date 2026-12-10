@@ -291,7 +291,7 @@ function initMain(){
   }
   const d = document.getElementById("in-date"); if (!d.value) d.value = todayStr();
   updateLiveJudge();
-  loadRecords(); loadLogs();
+  Promise.all([loadRecords(), loadLogs()]).then(backfillDrafts).catch(e => console.warn("カレンダーへの反映に失敗:", e));
 }
 function buildTable(){
   const input = (id, q) => q === 0 ? '<td class="muted">—</td>'
@@ -809,3 +809,33 @@ function moveMonth(delta){
 document.getElementById("cal-prev").onclick = () => moveMonth(-1);
 document.getElementById("cal-next").onclick = () => moveMonth(1);
 document.getElementById("cal-today").onclick = () => { calSel = todayStr(); calYM = calSel.slice(0,7); logEdit = null; renderCalendar(); };
+
+// ---- カレンダー機能の追加前に一時保存していた分を、1回だけカレンダーに反映する ----
+// 一時保存の記録には「最後に保存した日時」しかないので、その日付にまとめて入れる（あとから日付は編集できる）
+// 未入力と 0 は保存時に区別できないため、1問以上正解している科目だけを対象にする
+async function backfillDrafts(){
+  const uid = currentUser.uid, userRef = doc(db,"users",uid);
+  if ((await getDoc(userRef)).data()?.logsBackfilled) return;
+  const add = {};
+  for (const r of allDrafts){
+    const covered = new Set();
+    for (const list of Object.values(logMonths)) for (const e of list)
+      if (e.recordId === r.id) for (const it of e.items || []) covered.add(it.ku + "|" + it.subj);
+    const items = [];
+    for (const [ja] of KU){
+      const names = SUBJECTS.flatMap(s => s === PCB ? (hasDetail(r) ? PCB_SUBS : [PCB]) : [s]);
+      for (const name of names){
+        const q = PCB_SUBS.includes(name) ? SUB_COUNTS[ja][name] : COUNTS[ja][name];
+        const c = r.scores?.[ja]?.[name] || 0;
+        if (q && c > 0 && !covered.has(ja + "|" + name)) items.push({ ku: ja, subj: name, c, q });
+      }
+    }
+    if (!items.length) continue;
+    const saved = r.savedAt ? new Date(r.savedAt) : null;
+    const date = saved && !isNaN(saved) ? ymd(saved) : todayStr(), ym = date.slice(0,7);
+    (add[ym] ||= []).push({ id: crypto.randomUUID(), date, kind: kindOf(r), round: r.round || "", recordId: r.id, auto: true, items,
+      memo: "カレンダー機能の追加前に一時保存していた分です（日付は最後に一時保存した日）。", updatedAt: new Date().toISOString() });
+  }
+  if (Object.keys(add).length) await mutateMonths(Object.keys(add), m => { for (const ym in add) m[ym].push(...add[ym]); });
+  await setDoc(userRef, { logsBackfilled: true }, { merge: true });
+}
