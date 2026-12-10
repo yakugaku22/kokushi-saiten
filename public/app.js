@@ -3,6 +3,7 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChang
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, getDocs, deleteDoc, collection, serverTimestamp, writeBatch, runTransaction }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { QMAP } from "./qmap.js";
 
 // ▼▼▼ Firebase 設定（kokushi-saiten2）▼▼▼
 const firebaseConfig = {
@@ -273,7 +274,7 @@ for (const b of document.querySelectorAll(".home-card")) b.onclick = () => {
 };
 function initMain(){
   if (!tableBuilt){
-    buildTable(); tableBuilt = true;
+    buildTable(); tableBuilt = true; initQ();
     document.getElementById("score-body").addEventListener("input", updateLiveJudge);
     document.getElementById("in-target").addEventListener("input", updateLiveJudge);
     document.getElementById("in-kinshi").addEventListener("input", updateLiveJudge);
@@ -308,6 +309,7 @@ function buildTable(){
 }
 function num(id, def){ const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? def : v; }
 function readScores(){
+  if (inputMode === "q") return qCompute().scores;
   const scores = {必須:{},理論:{},実践:{}};
   const val = (id, q) => { const v = parseInt(document.getElementById(id).value || "0", 10); return isNaN(v) ? 0 : Math.max(0, Math.min(v, q)); };
   for (const [kuJa,kuLat] of KU) for (let i=0;i<SUBJECTS.length;i++){
@@ -389,6 +391,158 @@ roundSel.addEventListener("change", () => {
 function getRound(){
   return roundSel.value === ROUND_OTHER ? roundText.value.trim() : roundSel.value;
 }
+// ---- 1問ずつ〇×で入力（問題番号→科目の対応表から科目別の点数を自動計算）----
+// qsubj：1文字が1問。X=物理・化学・生物（内訳未設定）P=物理 C=化学 I=生物 E=衛生 Y=薬理 Z=薬剤 B=病態 H=法規 J=実務
+// answers：1文字が1問。1=〇 0=× -=未入力
+const QN = 345, QSEC = [["必須",1,90],["理論",91,195],["実践",196,345]];
+const QCODE = {
+  X:{ s:PCB, short:"物化生" }, P:{ s:PCB, sub:"物理", short:"物理" }, C:{ s:PCB, sub:"化学", short:"化学" }, I:{ s:PCB, sub:"生物", short:"生物" },
+  E:{ s:"衛生", short:"衛生" }, Y:{ s:"薬理", short:"薬理" }, Z:{ s:"薬剤", short:"薬剤" },
+  B:{ s:"病態・薬物治療", short:"病態" }, H:{ s:"法規・制度・倫理", short:"法規" }, J:{ s:"実務", short:"実務" },
+};
+const QOPTS = [["X","物化生(未)"],["P","物理"],["C","化学"],["I","生物"],["E","衛生"],["Y","薬理"],["Z","薬剤"],["B","病態"],["H","法規"],["J","実務"]];
+const QFALLBACK = Object.keys(QMAP)[0]; // 対応表のない回（模試など）は、いちばん新しい回の並びを仮に使う
+const EMPTY_ANS = "-".repeat(QN);
+let inputMode = "score", qAns = EMPTY_ANS.split(""), qSubj = null, qSubjFrom = "", qSubjTouched = false, qSec = 0;
+const kuOf = n => n <= 90 ? "必須" : n <= 195 ? "理論" : "実践";
+
+// その回の科目の並び：前に同じ回を保存していればその設定（物化生の内訳込み）→ 対応表 → 仮の並び
+function baseQSubj(round){
+  if (round){
+    const prev = [...allRecords, ...allDrafts]
+      .filter(r => kindOf(r) === mode && r.round === round && typeof r.qsubj === "string" && r.qsubj.length === QN && !(editing && r.id === editing.id))
+      .sort((a,b) => (b.savedAt||"").localeCompare(a.savedAt||""))[0];
+    if (prev) return { subj: prev.qsubj, from: "prev" };
+    if (QMAP[round]) return { subj: QMAP[round], from: "map" };
+  }
+  return { subj: QMAP[QFALLBACK], from: round ? "fallback" : "none" };
+}
+function loadQSubj(){
+  const b = baseQSubj(getRound());
+  qSubj = b.subj.split(""); qSubjFrom = b.from; qSubjTouched = false;
+}
+function qCompute(){
+  const scores = {必須:{},理論:{},実践:{}}, counts = {必須:{},理論:{},実践:{}}, touched = {必須:{},理論:{},実践:{}};
+  for (const [ku] of KU){ for (const s of [...SUBJECTS, ...PCB_SUBS]){ scores[ku][s] = 0; counts[ku][s] = 0; } }
+  let unsetPcb = 0;
+  for (let n = 1; n <= QN; n++){
+    const ku = kuOf(n), c = QCODE[qSubj[n-1]] || QCODE.X, a = qAns[n-1], ok = a === "1" ? 1 : 0;
+    scores[ku][c.s] += ok; counts[ku][c.s]++;
+    if (a !== "-") touched[ku][c.s] = true;
+    if (c.sub){ scores[ku][c.sub] += ok; counts[ku][c.sub]++; if (a !== "-") touched[ku][c.sub] = true; }
+    else if (c.s === PCB) unsetPcb++;
+  }
+  return { scores, counts, touched, unsetPcb };
+}
+// 計算した点数を下の表に書き込む（表は読み取り専用になる。カレンダーの記録もこの表から作られる）
+function qApply(){
+  const { scores, counts, touched, unsetPcb } = qCompute();
+  for (const [ja,lat] of KU){
+    SUBJECTS.forEach((s, i) => { if (s === PCB) return; const el = document.getElementById(`sc_${lat}_${i}`); if (el) el.value = touched[ja][s] ? scores[ja][s] : ""; });
+    PCB_SUBS.forEach((sub, k) => { const el = document.getElementById(`sc_${lat}_pcb${k}`); if (el) el.value = touched[ja][sub] ? scores[ja][sub] : ""; });
+  }
+  // 区分ごとの入力状況
+  QSEC.forEach(([, a, b], i) => {
+    let done = 0; for (let n = a; n <= b; n++) if (qAns[n-1] !== "-") done++;
+    document.getElementById("q-tab-" + i).textContent = `${done}/${b - a + 1}`;
+  });
+  // 注意：物化生の内訳が未設定の問題、科目ごとの問題数が本来と違うとき
+  const warns = [];
+  if (unsetPcb) warns.push(`物理・化学・生物の内訳がまだ決まっていない問題が${unsetPcb}問あります。「科目を編集」で物理・化学・生物のどれかを選んでください（未設定の問題は、物理・化学・生物の合計にだけ入ります）。`);
+  const diff = [];
+  for (const [ku] of KU){
+    for (const s of SUBJECTS) if (counts[ku][s] !== COUNTS[ku][s]) diff.push(`${ku}の${s}：${counts[ku][s]}問（本来は${COUNTS[ku][s]}問）`);
+    if (!unsetPcb) for (const sub of PCB_SUBS) if (counts[ku][sub] !== SUB_COUNTS[ku][sub]) diff.push(`${ku}の${sub}：${counts[ku][sub]}問（この表では${SUB_COUNTS[ku][sub]}問として計算）`);
+  }
+  if (diff.length) warns.push("科目ごとの問題数が合っていません。科目の設定を確認してください。<br>" + diff.map(esc).join("<br>"));
+  const w = document.getElementById("q-warn");
+  w.innerHTML = warns.map(x => `<p>${x}</p>`).join(""); w.classList.toggle("hidden", !warns.length);
+  const info = document.getElementById("q-info");
+  const msg = {
+    map: `${esc(getRound())}の科目の並びを、厚生労働省の問題冊子から入れてあります。`,
+    prev: `前に保存した${esc(getRound())}の科目設定（物理・化学・生物の内訳を含む）を使っています。`,
+    fallback: `この回の科目の並びはアプリに入っていないので、${esc(QFALLBACK)}の並びを仮に入れています。実際の問題に合わせて「科目を編集」で直してください（直した内容は保存すると、次に同じ回を入力するときにも使われます）。`,
+    none: `${esc(MODES[mode]?.what || "回次")}を選ぶと、その回の科目の並びが入ります。`,
+    saved: "この記録に保存した科目設定を使っています。",
+  }[qSubjFrom] || "";
+  info.innerHTML = qSubjTouched ? "科目の設定を変更しています。保存すると、次に同じ回を入力するときもこの設定が使われます。" : msg;
+  info.classList.toggle("hidden", !info.innerHTML);
+}
+function renderQGrid(){
+  const [, a, b] = QSEC[qSec], edit = document.getElementById("q-edit").checked;
+  const mark = { "1":"〇", "0":"×", "-":"" }, cls = { "1":"ok", "0":"ng", "-":"none" };
+  let h = "";
+  for (let n = a; n <= b; n++){
+    const code = qSubj[n-1], c = QCODE[code] || QCODE.X, st = qAns[n-1];
+    const tag = edit
+      ? `<select class="q-sel" data-n="${n}" aria-label="問${n}の科目">${QOPTS.map(([v,l]) => `<option value="${v}"${v === code ? " selected" : ""}>${l}</option>`).join("")}</select>`
+      : `<span class="q-subj s-${code}">${c.short}</span>`;
+    h += `<div class="q-cell st-${cls[st]}${code === "X" ? " unset" : ""}" data-n="${n}"${edit ? "" : ` role="button" tabindex="0" aria-label="問${n} ${c.short} ${mark[st] || "未入力"}"`}>`
+      + `<span class="q-num">${n}</span><span class="q-mark">${mark[st]}</span>${tag}</div>`;
+  }
+  const g = document.getElementById("q-grid");
+  g.innerHTML = h; g.classList.toggle("editing", edit);
+}
+function qRefresh(){ renderQGrid(); qApply(); updateLiveJudge(); }
+function setInputMode(m){
+  inputMode = m;
+  for (const b of document.querySelectorAll(".seg [data-im]")) b.classList.toggle("active", b.dataset.im === m);
+  document.getElementById("q-panel").classList.toggle("hidden", m !== "q");
+  document.querySelectorAll("#score-body input").forEach(el => el.readOnly = m === "q");
+  document.getElementById("score-table").classList.toggle("readonly", m === "q");
+  if (m === "q"){ if (!qSubj) loadQSubj(); qRefresh(); } else updateLiveJudge();
+}
+function initQ(){
+  for (const b of document.querySelectorAll(".seg [data-im]")) b.onclick = () => {
+    const m = b.dataset.im; if (m === inputMode) return;
+    if (m === "q"){
+      const has = [...document.querySelectorAll("#score-body input")].some(el => el.value.trim() !== "");
+      if (has && !confirm("1問ずつの入力に切り替えると、表に入力した点数は〇×から計算し直した点数に置き換わります。よろしいですか？")) return;
+      qAns = EMPTY_ANS.split(""); loadQSubj();
+    } else {
+      if (qAns.some(a => a !== "-") && !confirm("科目ごとの点数の入力に切り替えると、1問ずつの〇×は消えて、今の点数だけが表に残ります。よろしいですか？")) return;
+      qAns = EMPTY_ANS.split(""); qSubj = null;
+    }
+    formDirty = true; setInputMode(m);
+  };
+  for (const b of document.querySelectorAll(".q-tabs [data-sec]")) b.onclick = () => {
+    qSec = +b.dataset.sec;
+    for (const x of document.querySelectorAll(".q-tabs [data-sec]")) x.classList.toggle("active", x === b);
+    renderQGrid();
+  };
+  const grid = document.getElementById("q-grid");
+  const cycle = cell => {
+    const n = +cell.dataset.n, next = { "-":"1", "1":"0", "0":"-" };
+    qAns[n-1] = next[qAns[n-1]]; formDirty = true; qRefresh();
+    grid.querySelector(`.q-cell[data-n="${n}"]`)?.focus();
+  };
+  grid.addEventListener("click", e => {
+    if (document.getElementById("q-edit").checked) return;
+    const cell = e.target.closest(".q-cell"); if (cell) cycle(cell);
+  });
+  grid.addEventListener("keydown", e => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("q-cell")){ e.preventDefault(); cycle(e.target); }
+  });
+  grid.addEventListener("change", e => {
+    if (!e.target.classList.contains("q-sel")) return;
+    const n = +e.target.dataset.n; qSubj[n-1] = e.target.value; qSubjTouched = true; formDirty = true;
+    e.target.closest(".q-cell").classList.toggle("unset", e.target.value === "X");
+    qApply(); updateLiveJudge();
+  });
+  document.getElementById("q-edit").onchange = renderQGrid;
+  const fill = v => { const [, a, b] = QSEC[qSec]; for (let n = a; n <= b; n++) if (v === "-" || qAns[n-1] === "-") qAns[n-1] = v; formDirty = true; qRefresh(); };
+  document.getElementById("q-fill-ok").onclick = () => fill("1");
+  document.getElementById("q-fill-ng").onclick = () => fill("0");
+  document.getElementById("q-clear").onclick = () => { if (confirm(`${QSEC[qSec][0]}の〇×をすべて未入力に戻しますか？`)) fill("-"); };
+  // 回次を変えたら、その回の科目の並びに入れ替える
+  const onRound = () => {
+    if (inputMode !== "q") return;
+    if (qSubjTouched && !confirm("変更した科目の設定を、選んだ回の並びに入れ替えますか？\n（「キャンセル」で今の設定のまま）")){ qApply(); return; }
+    loadQSubj(); qRefresh();
+  };
+  roundSel.addEventListener("change", onRound);
+  roundText.addEventListener("change", onRound);
+}
 // ---- 編集・一時保存 ----
 // editing: 編集中の記録 { id, draft, round, date }（新規入力のときは null）
 let editing = null, formDirty = false;
@@ -434,6 +588,8 @@ function resetForm(){
   document.getElementById("in-date").value = todayStr();
   document.getElementById("in-kinshi").value = 0;
   document.getElementById("pcb-note").classList.add("hidden");
+  qAns = EMPTY_ANS.split("");
+  if (inputMode === "q"){ loadQSubj(); renderQGrid(); qApply(); }
   formDirty = false; baseline = {};
   updateEditUI(); updateLiveJudge();
 }
@@ -455,6 +611,13 @@ function fillForm(r){
     note.textContent = `この記録には物理・化学・生物の内訳がありません（保存されていた合計：${t}）。内訳を入力し直してから保存してください。`;
     note.classList.remove("hidden");
   } else note.classList.add("hidden");
+  // 1問ずつ〇×で入力した記録は、〇×と科目の設定も読み込む
+  if (r.inputMode === "q" && typeof r.answers === "string" && r.answers.length === QN){
+    qAns = r.answers.split("");
+    if (typeof r.qsubj === "string" && r.qsubj.length === QN){ qSubj = r.qsubj.split(""); qSubjFrom = "saved"; qSubjTouched = false; }
+    else loadQSubj();
+    setInputMode("q");
+  } else { qAns = EMPTY_ANS.split(""); qSubj = null; setInputMode("score"); }
 }
 function startEdit(id){
   const r = [...allRecords, ...allDrafts].find(x => x.id === id);
@@ -481,6 +644,7 @@ async function saveRecord(asDraft){
   }
   const payload = { kind: mode, round, date, target: num("in-target",65), kinshi: num("in-kinshi",0), scores: readScores(), savedAt: new Date().toISOString() };
   if (asDraft) payload.draft = true;
+  if (inputMode === "q") Object.assign(payload, { inputMode: "q", answers: qAns.join(""), qsubj: qSubj.join("") });
   const items = changedItems();
   const btns = [document.getElementById("btn-save"), document.getElementById("btn-draft")];
   btns.forEach(b => b.disabled = true);

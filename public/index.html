@@ -103,6 +103,30 @@
         <div><label>合格目標ライン（総得点％）</label><input type="number" id="in-target" value="65" min="0" max="100"></div>
         <div><label>禁忌肢を選んだ数</label><input type="number" id="in-kinshi" value="0" min="0"></div>
       </div>
+      <div class="input-method">
+        <label>入力方法</label>
+        <div class="seg" role="group" aria-label="入力方法">
+          <button type="button" data-im="score" class="active">科目ごとの点数</button>
+          <button type="button" data-im="q">1問ずつ〇×</button>
+        </div>
+      </div>
+      <div id="q-panel" class="q-panel hidden">
+        <p class="note">問題番号を押すたびに「〇 → × → 未入力」と切り替わります。科目ごとの点数は自動で計算されて、下の表に入ります（未入力の問題は不正解として数えます）。</p>
+        <div id="q-info" class="q-info hidden"></div>
+        <div class="q-tabs" role="tablist">
+          <button type="button" data-sec="0" class="active">必須<small id="q-tab-0"></small></button>
+          <button type="button" data-sec="1">理論<small id="q-tab-1"></small></button>
+          <button type="button" data-sec="2">実践<small id="q-tab-2"></small></button>
+        </div>
+        <div class="q-tools">
+          <button type="button" class="btn-ghost" id="q-fill-ok">未入力を全部〇</button>
+          <button type="button" class="btn-ghost" id="q-fill-ng">未入力を全部×</button>
+          <button type="button" class="btn-ghost" id="q-clear">この区分をリセット</button>
+          <label class="q-edit-toggle"><input type="checkbox" id="q-edit"> 科目を編集</label>
+        </div>
+        <div id="q-grid" class="q-grid"></div>
+        <div id="q-warn" class="q-warn hidden"></div>
+      </div>
       <div class="table-wrap">
         <table id="score-table">
           <thead><tr><th>科目</th><th>必須</th><th>理論</th><th>実践</th></tr></thead>
