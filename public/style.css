@@ -287,6 +287,16 @@ body:not(.has-mode) .mode-only { display:none; }
 .q-subj.s-J { background:#e0e7ff; color:#4338ca; }
 .q-cell.unset { border-style:dashed; }
 .q-sel { font-size:11px; padding:3px 18px 3px 4px; background-position:right 4px center; background-size:8px; border-radius:6px; margin-top:2px; }
+.q-miss { position:absolute; top:2px; right:3px; font-size:10px; font-weight:800; line-height:1; padding:2px 3px; border-radius:5px; background:#fee2e2; color:#b91c1c; }
+.q-miss.m-2 { background:#fca5a5; color:#7f1d1d; }
+.q-miss.m-3 { background:#dc2626; color:#fff; }
+.q-grid.editing .q-miss { display:none; }
+.q-hist { font-size:12px; color:#7f1d1d; background:#fff5f5; border:1px solid #fecaca; border-radius:10px; padding:8px 10px; margin-bottom:10px; }
+.q-hist p { margin:2px 0; }
+.q-hist .q-hard { color:#b91c1c; font-weight:700; }
+.q-only-miss { display:flex; align-items:center; gap:4px; margin:6px 0 0; font-size:13px; color:#b91c1c; cursor:pointer; }
+.q-only-miss input { width:auto; margin:0; }
+.q-empty { grid-column:1 / -1; font-size:13px; color:var(--muted); padding:8px 0; }
 .q-warn { margin-top:10px; font-size:12px; color:#9a3412; background:#fff7ed; border:1px solid #fed7aa; border-radius:10px; padding:8px 10px; }
 .q-warn p { margin:2px 0; }
 #score-table.readonly input { background:#f1f5f9; color:var(--fg); border-color:transparent; cursor:default; }
