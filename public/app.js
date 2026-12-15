@@ -438,7 +438,7 @@ function readLap(){
   const v = parseInt(lapInput.value, 10);
   return Number.isInteger(v) && v > 0 ? Math.min(v, 99) : nextLap(getRound());
 }
-lapInput.addEventListener("input", () => { lapTouched = lapInput.value.trim() !== ""; formDirty = true; updateLapHint(); });
+lapInput.addEventListener("input", () => { lapTouched = lapInput.value.trim() !== ""; formDirty = true; updateLapHint(); if (inputMode === "q" && qSubj) renderQGrid(); });
 const onRoundLap = () => { lapTouched = false; autoLap(); };
 roundSel.addEventListener("change", onRoundLap);
 roundText.addEventListener("input", onRoundLap);
@@ -519,17 +519,35 @@ function qApply(){
   info.innerHTML = qSubjTouched ? "科目の設定を変更しています。保存すると、次に同じ回を入力するときもこの設定が使われます。" : msg;
   info.classList.toggle("hidden", !info.innerHTML);
 }
+// ---- 同じ回の前の周の〇×から、問題ごとに何回間違えたかを数える ----
+// 対象：同じ種類・同じ回で、今入力している周より前の周の記録のうち、1問ずつ〇×で入力して保存したもの
+// （一時保存と、いま編集中の記録そのものは除く）。今回付けた〇×は数えない
+function qHistory(){
+  const round = getRound(), lap = readLap();
+  if (!round || !mode || !lap) return null;
+  const recs = allRecords.filter(r => kindOf(r) === mode && r.round === round && lapOf(r) < lap && r.inputMode === "q"
+    && typeof r.answers === "string" && r.answers.length === QN && !(editing && r.id === editing.id));
+  if (!recs.length) return null;
+  const miss = Array.from({ length: QN }, () => []);
+  for (const r of recs) for (let i = 0; i < QN; i++) if (r.answers[i] === "0") miss[i].push(lapOf(r));
+  for (const m of miss) m.sort((x, y) => x - y);
+  return { miss };
+}
 function renderQGrid(){
   const [, a, b] = QSEC[qSec], edit = document.getElementById("q-edit").checked;
   const mark = { "1":"〇", "0":"×", "-":"" }, cls = { "1":"ok", "0":"ng", "-":"none" };
+  const hist = qHistory();
   let h = "";
   for (let n = a; n <= b; n++){
     const code = qSubj[n-1], c = QCODE[code] || QCODE.X, st = qAns[n-1];
+    const laps = hist ? hist.miss[n-1] : [], miss = laps.length;
+    const missText = miss ? `前の周で${miss}回×（${laps.map(l => `${l}周目`).join("・")}）` : "";
+    const missTag = miss ? `<span class="q-miss m-${Math.min(miss, 3)}" title="${missText}">×${miss}</span>` : "";
     const tag = edit
       ? `<select class="q-sel" data-n="${n}" aria-label="問${n}の科目">${QOPTS.map(([v,l]) => `<option value="${v}"${v === code ? " selected" : ""}>${l}</option>`).join("")}</select>`
       : `<span class="q-subj s-${code}">${c.short}</span>`;
-    h += `<div class="q-cell st-${cls[st]}${code === "X" ? " unset" : ""}" data-n="${n}"${edit ? "" : ` role="button" tabindex="0" aria-label="問${n} ${c.short} ${mark[st] || "未入力"}"`}>`
-      + `<span class="q-num">${n}</span><span class="q-mark">${mark[st]}</span>${tag}</div>`;
+    h += `<div class="q-cell st-${cls[st]}${code === "X" ? " unset" : ""}" data-n="${n}"${edit ? "" : ` role="button" tabindex="0" aria-label="問${n} ${c.short} ${mark[st] || "未入力"}${miss ? ` ${missText}` : ""}"`}>`
+      + `${missTag}<span class="q-num">${n}</span><span class="q-mark">${mark[st]}</span>${tag}</div>`;
   }
   const g = document.getElementById("q-grid");
   g.innerHTML = h; g.classList.toggle("editing", edit);
@@ -588,7 +606,7 @@ function initQ(){
   // 回次を変えたら、その回の科目の並びに入れ替える
   const onRound = () => {
     if (inputMode !== "q") return;
-    if (qSubjTouched && !confirm("変更した科目の設定を、選んだ回の並びに入れ替えますか？\n（「キャンセル」で今の設定のまま）")){ qApply(); return; }
+    if (qSubjTouched && !confirm("変更した科目の設定を、選んだ回の並びに入れ替えますか？\n（「キャンセル」で今の設定のまま）")){ renderQGrid(); qApply(); return; }
     loadQSubj(); qRefresh();
   };
   roundSel.addEventListener("change", onRound);
@@ -750,6 +768,7 @@ async function loadRecords(){
   drafts = mode ? allDrafts.filter(r => kindOf(r) === mode) : [];
   renderChart(); renderList(); renderCalendar();
   if (mode && document.activeElement !== lapInput) updateLapHint();
+  if (inputMode === "q" && qSubj) renderQGrid(); // 過去に間違えた回数の表示を最新の記録に合わせる
 }
 function esc(s){ return (s||"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function fmtSaved(iso){
