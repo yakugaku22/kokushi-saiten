@@ -519,62 +519,18 @@ function qApply(){
   info.innerHTML = qSubjTouched ? "科目の設定を変更しています。保存すると、次に同じ回を入力するときもこの設定が使われます。" : msg;
   info.classList.toggle("hidden", !info.innerHTML);
 }
-// ---- 同じ回の過去の〇×から、問題ごとに何回間違えたかを数える ----
-// 対象：同じ種類・同じ回の、1問ずつ〇×で入力して保存した記録（一時保存と、いま編集中の記録は除く）
-function qHistory(){
-  const round = getRound();
-  if (!round || !mode) return null;
-  const recs = allRecords.filter(r => kindOf(r) === mode && r.round === round && r.inputMode === "q"
-    && typeof r.answers === "string" && r.answers.length === QN && !(editing && r.id === editing.id));
-  if (!recs.length) return null;
-  const miss = new Array(QN).fill(0), tried = new Array(QN).fill(0);
-  for (const r of recs) for (let i = 0; i < QN; i++){
-    const a = r.answers[i];
-    if (a !== "-") tried[i]++;
-    if (a === "0") miss[i]++;
-  }
-  return { n: recs.length, laps: recs.map(lapOf).sort((x, y) => x - y), miss, tried };
-}
-function renderQHist(h){
-  const box = document.getElementById("q-hist");
-  box.classList.toggle("hidden", !h);
-  if (!h){ document.getElementById("q-only-miss").checked = false; return; }
-  const lapsText = h.laps.map(l => `${l}周目`).join("・");
-  // 区分ごとに、間違えた回数の多い問題を並べる
-  const max = Math.max(...h.miss);
-  const lines = [];
-  if (!max) lines.push(`<p>${esc(getRound())}の過去の記録（${lapsText}）では、間違えた問題はありません。</p>`);
-  else {
-    lines.push(`<p>${esc(getRound())}の過去の記録（${lapsText}）で間違えた回数を、各問題の右上に「×回数」で表示しています。</p>`);
-    const th = h.n >= 2 ? 2 : 1;
-    const hard = QSEC.map(([name, a, b]) => {
-      const qs = [];
-      for (let n = a; n <= b; n++) if (h.miss[n-1] >= th) qs.push(n);
-      qs.sort((x, y) => h.miss[y-1] - h.miss[x-1] || x - y);
-      return qs.length ? `${name}：${qs.map(n => `問${n}（×${h.miss[n-1]}）`).join("、")}` : "";
-    }).filter(Boolean);
-    if (hard.length) lines.push(`<p class="q-hard">${th >= 2 ? "2回以上間違えた問題" : "前回間違えた問題"}</p>` + hard.map(x => `<p>${x}</p>`).join(""));
-  }
-  document.getElementById("q-hist-text").innerHTML = lines.join("");
-}
 function renderQGrid(){
   const [, a, b] = QSEC[qSec], edit = document.getElementById("q-edit").checked;
   const mark = { "1":"〇", "0":"×", "-":"" }, cls = { "1":"ok", "0":"ng", "-":"none" };
-  const hist = qHistory(); renderQHist(hist);
-  const onlyMiss = !!hist && !edit && document.getElementById("q-only-miss").checked;
   let h = "";
   for (let n = a; n <= b; n++){
     const code = qSubj[n-1], c = QCODE[code] || QCODE.X, st = qAns[n-1];
-    const miss = hist ? hist.miss[n-1] : 0;
-    if (onlyMiss && !miss) continue;
-    const missTag = miss ? `<span class="q-miss m-${Math.min(miss, 3)}" title="過去${hist.tried[n-1]}回中${miss}回間違えた">×${miss}</span>` : "";
     const tag = edit
       ? `<select class="q-sel" data-n="${n}" aria-label="問${n}の科目">${QOPTS.map(([v,l]) => `<option value="${v}"${v === code ? " selected" : ""}>${l}</option>`).join("")}</select>`
       : `<span class="q-subj s-${code}">${c.short}</span>`;
-    h += `<div class="q-cell st-${cls[st]}${code === "X" ? " unset" : ""}" data-n="${n}"${edit ? "" : ` role="button" tabindex="0" aria-label="問${n} ${c.short} ${mark[st] || "未入力"}${miss ? ` 過去に${miss}回間違えた` : ""}"`}>`
-      + `${missTag}<span class="q-num">${n}</span><span class="q-mark">${mark[st]}</span>${tag}</div>`;
+    h += `<div class="q-cell st-${cls[st]}${code === "X" ? " unset" : ""}" data-n="${n}"${edit ? "" : ` role="button" tabindex="0" aria-label="問${n} ${c.short} ${mark[st] || "未入力"}"`}>`
+      + `<span class="q-num">${n}</span><span class="q-mark">${mark[st]}</span>${tag}</div>`;
   }
-  if (onlyMiss && !h) h = '<p class="q-empty">この区分には、前に間違えた問題はありません。</p>';
   const g = document.getElementById("q-grid");
   g.innerHTML = h; g.classList.toggle("editing", edit);
 }
@@ -625,7 +581,6 @@ function initQ(){
     qApply(); updateLiveJudge();
   });
   document.getElementById("q-edit").onchange = renderQGrid;
-  document.getElementById("q-only-miss").onchange = renderQGrid;
   const fill = v => { const [, a, b] = QSEC[qSec]; for (let n = a; n <= b; n++) if (v === "-" || qAns[n-1] === "-") qAns[n-1] = v; formDirty = true; qRefresh(); };
   document.getElementById("q-fill-ok").onclick = () => fill("1");
   document.getElementById("q-fill-ng").onclick = () => fill("0");
@@ -633,7 +588,7 @@ function initQ(){
   // 回次を変えたら、その回の科目の並びに入れ替える
   const onRound = () => {
     if (inputMode !== "q") return;
-    if (qSubjTouched && !confirm("変更した科目の設定を、選んだ回の並びに入れ替えますか？\n（「キャンセル」で今の設定のまま）")){ renderQGrid(); qApply(); return; }
+    if (qSubjTouched && !confirm("変更した科目の設定を、選んだ回の並びに入れ替えますか？\n（「キャンセル」で今の設定のまま）")){ qApply(); return; }
     loadQSubj(); qRefresh();
   };
   roundSel.addEventListener("change", onRound);
@@ -795,7 +750,6 @@ async function loadRecords(){
   drafts = mode ? allDrafts.filter(r => kindOf(r) === mode) : [];
   renderChart(); renderList(); renderCalendar();
   if (mode && document.activeElement !== lapInput) updateLapHint();
-  if (inputMode === "q" && qSubj) renderQGrid(); // 過去に間違えた回数の表示を最新の記録に合わせる
 }
 function esc(s){ return (s||"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function fmtSaved(iso){
