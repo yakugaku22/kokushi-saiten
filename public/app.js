@@ -257,7 +257,7 @@ const MODES = {
 let mode = null, allRecords = [], allDrafts = [], drafts = [];
 const kindOf = r => r.kind === "moshi" ? "moshi" : "kako"; // kind のない古い記録は過去問扱い
 function setMode(m){
-  if (m !== mode){ editing = null; formDirty = false; }
+  if (m !== mode){ editing = null; formDirty = false; formGen++; clearTimeout(autoTimer); }
   mode = m;
   document.body.classList.toggle("has-mode", !!m);
   const label = m ? MODES[m].label : "";
@@ -283,15 +283,17 @@ function initMain(){
     document.getElementById("in-kinshi").addEventListener("input", updateLiveJudge);
     document.getElementById("btn-save").onclick = () => saveRecord(false);
     document.getElementById("btn-draft").onclick = () => saveRecord(true);
+    // アプリを切り替える・画面を閉じるときは、待たずにすぐ自動で一時保存する
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") autoSaveNow(); });
     document.getElementById("btn-cancel-edit").onclick = () => {
       if (formDirty && !confirm("編集中の変更はまだ保存されていません。破棄して新しい入力に切り替えますか？")) return;
       editing = null; resetForm(); clearSaveMsg();
     };
     for (const id of ["in-round-sel","in-round","in-date","in-target","in-kinshi"])
-      document.getElementById(id).addEventListener("input", () => { formDirty = true; });
-    document.getElementById("score-body").addEventListener("input", () => { formDirty = true; });
+      document.getElementById(id).addEventListener("input", () => { markDirty(); });
+    document.getElementById("score-body").addEventListener("input", () => { markDirty(); });
     // 未保存の入力があるときは、ページを閉じる前に確認する
-    window.addEventListener("beforeunload", e => { if (formDirty){ e.preventDefault(); e.returnValue = ""; } });
+    window.addEventListener("beforeunload", e => { if (formDirty || saveRunning){ e.preventDefault(); e.returnValue = ""; } });
   }
   const d = document.getElementById("in-date"); if (!d.value) d.value = todayStr();
   updateLiveJudge();
@@ -438,7 +440,7 @@ function readLap(){
   const v = parseInt(lapInput.value, 10);
   return Number.isInteger(v) && v > 0 ? Math.min(v, 99) : nextLap(getRound());
 }
-lapInput.addEventListener("input", () => { lapTouched = lapInput.value.trim() !== ""; formDirty = true; updateLapHint(); if (inputMode === "q" && qSubj) renderQGrid(); });
+lapInput.addEventListener("input", () => { lapTouched = lapInput.value.trim() !== ""; markDirty(); updateLapHint(); if (inputMode === "q" && qSubj) renderQGrid(); });
 const onRoundLap = () => { lapTouched = false; autoLap(); };
 roundSel.addEventListener("change", onRoundLap);
 roundText.addEventListener("input", onRoundLap);
@@ -572,7 +574,7 @@ function initQ(){
       if (qAns.some(a => a !== "-") && !confirm("科目ごとの点数の入力に切り替えると、1問ずつの〇×は消えて、今の点数だけが表に残ります。よろしいですか？")) return;
       qAns = EMPTY_ANS.split(""); qSubj = null;
     }
-    formDirty = true; setInputMode(m);
+    markDirty(); setInputMode(m);
   };
   for (const b of document.querySelectorAll(".q-tabs [data-sec]")) b.onclick = () => {
     qSec = +b.dataset.sec;
@@ -582,7 +584,7 @@ function initQ(){
   const grid = document.getElementById("q-grid");
   const cycle = cell => {
     const n = +cell.dataset.n, next = { "-":"1", "1":"0", "0":"-" };
-    qAns[n-1] = next[qAns[n-1]]; formDirty = true; qRefresh();
+    qAns[n-1] = next[qAns[n-1]]; markDirty(); qRefresh();
     grid.querySelector(`.q-cell[data-n="${n}"]`)?.focus();
   };
   grid.addEventListener("click", e => {
@@ -594,12 +596,12 @@ function initQ(){
   });
   grid.addEventListener("change", e => {
     if (!e.target.classList.contains("q-sel")) return;
-    const n = +e.target.dataset.n; qSubj[n-1] = e.target.value; qSubjTouched = true; formDirty = true;
+    const n = +e.target.dataset.n; qSubj[n-1] = e.target.value; qSubjTouched = true; markDirty();
     e.target.closest(".q-cell").classList.toggle("unset", e.target.value === "X");
     qApply(); updateLiveJudge();
   });
   document.getElementById("q-edit").onchange = renderQGrid;
-  const fill = v => { const [, a, b] = QSEC[qSec]; for (let n = a; n <= b; n++) if (v === "-" || qAns[n-1] === "-") qAns[n-1] = v; formDirty = true; qRefresh(); };
+  const fill = v => { const [, a, b] = QSEC[qSec]; for (let n = a; n <= b; n++) if (v === "-" || qAns[n-1] === "-") qAns[n-1] = v; markDirty(); qRefresh(); };
   document.getElementById("q-fill-ok").onclick = () => fill("1");
   document.getElementById("q-fill-ng").onclick = () => fill("0");
   document.getElementById("q-clear").onclick = () => { if (confirm(`${QSEC[qSec][0]}の〇×をすべて未入力に戻しますか？`)) fill("-"); };
@@ -616,6 +618,25 @@ function initQ(){
 // editing: 編集中の記録 { id, draft, round, date }（新規入力のときは null）
 let editing = null, formDirty = false;
 function clearSaveMsg(){ const m = document.getElementById("save-msg"); m.className=""; m.textContent=""; }
+// ---- 自動の一時保存 ----
+// 入力が止まって少したったら、自動で一時保存する（保存済みの記録を編集中のときは除く。完成の保存は今まで通り手動）
+const AUTO_SAVE_MS = 3000;
+let formGen = 0; // 新しい入力に切り替える・別の記録を開くたびに増える（保存中に別の内容へ切り替わったかの判定用）
+let changeSeq = 0, autoTimer = null, saveChain = Promise.resolve(), saveRunning = false;
+function markDirty(){ formDirty = true; changeSeq++; scheduleAutoSave(); }
+function scheduleAutoSave(){ clearTimeout(autoTimer); autoTimer = setTimeout(autoSaveNow, AUTO_SAVE_MS); }
+function hasContent(){
+  return !!getRound() || qAns.some(a => a !== "-") || [...document.querySelectorAll("#score-body input")].some(el => el.value.trim() !== "");
+}
+const canAutoSave = () => !!(mode && currentUser && cryptoKey && formDirty && !(editing && !editing.draft) && hasContent());
+function autoSaveNow(){
+  clearTimeout(autoTimer); autoTimer = null;
+  if (canAutoSave()) saveRecord(true, true);
+}
+function setAutoStatus(text, err){
+  const el = document.getElementById("autosave-status");
+  el.textContent = text; el.classList.toggle("err", !!err);
+}
 function setRound(v){
   v = v || "";
   if (!v){ roundSel.value = ""; roundText.value = ""; roundText.classList.add("hidden"); return; }
@@ -660,7 +681,7 @@ function resetForm(){
   document.getElementById("pcb-note").classList.add("hidden");
   qAns = EMPTY_ANS.split("");
   if (inputMode === "q"){ loadQSubj(); renderQGrid(); qApply(); }
-  formDirty = false; baseline = {};
+  formDirty = false; baseline = {}; clearTimeout(autoTimer); setAutoStatus(""); formGen++;
   updateEditUI(); updateLiveJudge();
 }
 function fillForm(r){
@@ -700,12 +721,22 @@ function startEdit(id){
   if (formDirty && !(editing && editing.id === id)
       && !confirm("入力中の内容がまだ保存されていません。破棄してこの記録を開きますか？")) return;
   editing = { id, draft: !!r.draft, round: r.round, lap: lapOf(r), date: r.date };
-  fillForm(r); formDirty = false; baseline = cellSnapshot();
+  fillForm(r); formDirty = false; baseline = cellSnapshot(); clearTimeout(autoTimer); setAutoStatus(""); formGen++;
   clearSaveMsg(); updateEditUI(); updateLiveJudge();
   showPage("input");
 }
-async function saveRecord(asDraft){
-  const msg = document.getElementById("save-msg"); clearSaveMsg();
+// 保存は1つずつ順番に行う（自動の一時保存の途中で「保存」を押しても、記録が2つできないように）
+function saveRecord(asDraft, auto = false){
+  if (!auto){ clearTimeout(autoTimer); autoTimer = null; }
+  const run = saveChain.then(() => doSaveRecord(asDraft, auto));
+  saveChain = run.catch(() => {});
+  return run;
+}
+async function doSaveRecord(asDraft, auto){
+  // 順番待ちの間に手動で保存された・編集する記録が変わったなどで、自動保存する必要がなくなっていたら何もしない
+  if (auto && !canAutoSave()) return;
+  const msg = document.getElementById("save-msg");
+  if (!auto) clearSaveMsg();
   const round = getRound();
   const date = document.getElementById("in-date").value;
   // 一時保存は回次・日付が未入力でもできる
@@ -713,46 +744,67 @@ async function saveRecord(asDraft){
     if (!round){ msg.className="msg err"; msg.textContent = MODES[mode].what + (roundSel.value === ROUND_OTHER ? "を入力してください。" : "を選んでください。"); return; }
     if (!date){ msg.className="msg err"; msg.textContent="記録日を入力してください。"; return; }
   }
-  const lap = readLap();
-  const payload = { kind: mode, round, lap, date, target: num("in-target",65), kinshi: num("in-kinshi",0), scores: readScores(), savedAt: new Date().toISOString() };
+  const lap = readLap(), kind = mode, gen = formGen, target = editing;
+  const payload = { kind, round, lap, date, target: num("in-target",65), kinshi: num("in-kinshi",0), scores: readScores(), savedAt: new Date().toISOString() };
   if (asDraft) payload.draft = true;
   if (inputMode === "q") Object.assign(payload, { inputMode: "q", answers: qAns.join(""), qsubj: qSubj.join("") });
-  const items = changedItems();
+  const items = changedItems(), snap = cellSnapshot(), seq = changeSeq;
   const btns = [document.getElementById("btn-save"), document.getElementById("btn-draft")];
-  btns.forEach(b => b.disabled = true);
+  if (!auto) btns.forEach(b => b.disabled = true);
+  saveRunning = true;
+  if (auto) setAutoStatus("自動で一時保存しています…");
   try {
     const blob = await encryptJSON(payload);
     const col = collection(db,"users",currentUser.uid,"records");
-    const wasEditingFinal = editing && !editing.draft;
+    const wasEditingFinal = target && !target.draft;
     let recordId;
-    if (editing){
-      recordId = editing.id;
-      await updateDoc(doc(col, editing.id), { payload: blob, updatedAt: serverTimestamp() });
+    if (target){
+      recordId = target.id;
+      await updateDoc(doc(col, target.id), { payload: blob, updatedAt: serverTimestamp() });
     } else {
       const ref = await addDoc(col, { createdAt: serverTimestamp(), payload: blob });
       recordId = ref.id;
-      if (asDraft) editing = { id: ref.id, draft: true };
+      if (asDraft && gen === formGen) editing = { id: ref.id, draft: true };
     }
     // 保存済みの記録を直しただけのとき（打ち間違いの修正など）は、カレンダーには記録しない
     let logNote = "";
     if (!wasEditingFinal && items.length){
-      try { await addAutoLog(recordId, mode, round ? `${round}（${lap}周目）` : "", items); logNote = "（今日の学習としてカレンダーに記録しました）"; }
+      try { await addAutoLog(recordId, kind, round ? `${round}（${lap}周目）` : "", items); logNote = "（今日の学習としてカレンダーに記録しました）"; }
       catch(e){ logNote = "（カレンダーへの記録には失敗しました: " + e.message + "）"; }
     }
-    baseline = cellSnapshot();
+    // 保存している間に、新しい入力や別の記録に切り替わっていたら、画面には触らず一覧だけ更新する
+    if (gen !== formGen){ if (asDraft) upsertDraft({ id: recordId, ...payload }); else loadRecords(); return; }
+    baseline = snap;
     if (asDraft){
       // 下書きはフォームにそのまま残し、続けて入力・再度の一時保存（上書き）ができるようにする
       Object.assign(editing, { round, lap, date });
-      formDirty = false;
-      msg.className="msg ok"; msg.textContent="一時保存しました。「記録一覧」の「一時保存中」から、いつでも続きを入力できます。" + logNote;
+      // 保存している間にさらに入力していたら、その分はまだ保存されていないので、もう一度自動保存する
+      if (changeSeq === seq) formDirty = false; else scheduleAutoSave();
+      if (auto) setAutoStatus(`自動で一時保存しました（${fmtSaved(payload.savedAt).split(" ")[1]}）`);
+      else {
+        setAutoStatus("");
+        msg.className="msg ok"; msg.textContent="一時保存しました。「記録一覧」の「一時保存中」から、いつでも続きを入力できます。" + logNote;
+      }
       updateEditUI();
+      upsertDraft({ id: recordId, ...payload });
     } else {
-      editing = null; resetForm();
+      editing = null; resetForm(); setAutoStatus("");
       msg.className="msg ok"; msg.textContent = (wasEditingFinal ? "変更を保存しました。" : "保存しました。") + logNote;
+      loadRecords();
     }
-    loadRecords();
-  } catch(e){ msg.className="msg err"; msg.textContent=(asDraft ? "一時保存" : "保存") + "に失敗しました: " + e.message; }
-  finally { btns.forEach(b => b.disabled = false); }
+  } catch(e){
+    if (auto){ setAutoStatus("自動の一時保存に失敗しました。通信状態を確認して、手動で「一時保存」を押してください。", true); }
+    else { msg.className="msg err"; msg.textContent=(asDraft ? "一時保存" : "保存") + "に失敗しました: " + e.message; }
+  }
+  finally { saveRunning = false; if (!auto) btns.forEach(b => b.disabled = false); }
+}
+// 一時保存した下書きを手元の一覧に反映する（自動保存のたびに全記録を読み直さないように）
+function upsertDraft(r){
+  allDrafts = [r, ...allDrafts.filter(x => x.id !== r.id)];
+  allDrafts.sort((a,b)=>(b.savedAt||"").localeCompare(a.savedAt||""));
+  assignLaps();
+  drafts = mode ? allDrafts.filter(x => kindOf(x) === mode) : [];
+  renderDrafts();
 }
 async function loadRecords(){
   const snap = await getDocs(collection(db,"users",currentUser.uid,"records"));

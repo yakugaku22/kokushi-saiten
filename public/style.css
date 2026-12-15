@@ -205,6 +205,8 @@ body:not(.has-mode) .mode-only { display:none; }
 .save-row .btn-primary { flex:2; }
 .btn-secondary { flex:1; background:#fff; color:var(--accent-dark); border:1px solid #bfdbfe; }
 .btn-secondary:hover { background:var(--accent-soft); }
+.autosave-status { font-size:12px; color:var(--muted); text-align:right; margin-top:6px; min-height:1em; }
+.autosave-status.err { color:#b91c1c; }
 .btn-secondary:disabled { opacity:0.6; cursor:wait; }
 #pcb-note { margin:0 0 12px; }
 .del { color:#b91c1c; border-color:#fecaca; }
