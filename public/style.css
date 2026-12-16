@@ -67,7 +67,8 @@ button { cursor:pointer; border:none; border-radius:10px; padding:11px 16px; fon
   width:64px; height:64px; margin:0 auto 12px; border-radius:50%; display:grid; place-items:center; font-size:30px;
   background:linear-gradient(135deg,#e0efff,#f0f7ff); box-shadow:inset 0 0 0 1px var(--line);
 }
-.login-title { font-size:20px; font-weight:800; color:#1e40af; margin:0 0 6px; }
+.login-title { font-size:24px; font-weight:800; color:#1e40af; margin:0 0 2px; }
+.login-subtitle { font-size:13px; color:var(--muted); margin:0 0 14px; }
 .login-lead { font-size:14px; color:var(--muted); margin:0 0 22px; }
 .login-foot { font-size:11px; color:var(--muted); margin:18px 0 0; }
 .login-card #login-msg { text-align:left; }
