@@ -1,5 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged,
+  signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, getDocs, deleteDoc, collection, serverTimestamp, writeBatch, runTransaction }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
@@ -19,6 +20,7 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+auth.languageCode = "ja"; // パスワード再設定メールなどを日本語にする
 const db = getFirestore(app);
 
 let cryptoKey = null, currentUser = null;
@@ -126,6 +128,61 @@ document.getElementById("btn-login").onclick = async () => {
   const msg = document.getElementById("login-msg"); msg.className=""; msg.textContent="";
   try { await signInWithPopup(auth, new GoogleAuthProvider()); }
   catch(e){ msg.className="msg err"; msg.textContent = "ログインに失敗しました: " + e.message; }
+};
+
+// ---- メールアドレスとパスワードでのログイン・新規登録 ----
+let emailSignUp = false;
+function loginMsg(text, ok){
+  const msg = document.getElementById("login-msg");
+  msg.className = text ? (ok ? "msg ok" : "msg err") : ""; msg.textContent = text || "";
+}
+function authErrorText(e){
+  switch (e.code){
+    case "auth/invalid-email": return "メールアドレスの形式が正しくありません。";
+    case "auth/missing-password": return "パスワードを入力してください。";
+    case "auth/invalid-credential":
+    case "auth/wrong-password":
+    case "auth/user-not-found": return "メールアドレスまたはパスワードが違います。";
+    case "auth/email-already-in-use": return "このメールアドレスはすでに登録されています。以前Googleでログインしたことがある場合は、「Googleでログイン」から入ってください。";
+    case "auth/weak-password": return "パスワードは6文字以上にしてください。";
+    case "auth/too-many-requests": return "試行回数が多すぎます。しばらく待ってからもう一度お試しください。";
+    case "auth/network-request-failed": return "通信に失敗しました。ネットワークを確認してください。";
+    case "auth/operation-not-allowed": return "メールアドレスでのログインが有効になっていません。管理者に連絡してください。";
+    default: return "エラーが発生しました: " + e.message;
+  }
+}
+function setEmailMode(signUp){
+  emailSignUp = signUp;
+  document.getElementById("btn-email").textContent = signUp ? "新規登録する" : "メールアドレスでログイン";
+  document.getElementById("btn-email-mode").innerHTML = signUp
+    ? "アカウントをお持ちの方は<strong>ログイン</strong>"
+    : "アカウントをお持ちでない方は<strong>新規登録</strong>";
+  document.getElementById("pw-hint").classList.toggle("hidden", !signUp);
+  document.getElementById("btn-reset").classList.toggle("hidden", signUp);
+  document.getElementById("login-password").autocomplete = signUp ? "new-password" : "current-password";
+  loginMsg("");
+}
+document.getElementById("btn-email-mode").onclick = () => setEmailMode(!emailSignUp);
+document.getElementById("email-form").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const email = document.getElementById("login-email").value.trim();
+  const pw = document.getElementById("login-password").value;
+  if (!email || !pw){ loginMsg("メールアドレスとパスワードを入力してください。"); return; }
+  const btn = document.getElementById("btn-email"); btn.disabled = true; loginMsg("");
+  try {
+    if (emailSignUp) await createUserWithEmailAndPassword(auth, email, pw);
+    else await signInWithEmailAndPassword(auth, email, pw);
+    document.getElementById("login-password").value = "";
+  } catch(e){ loginMsg(authErrorText(e)); }
+  finally { btn.disabled = false; }
+};
+document.getElementById("btn-reset").onclick = async () => {
+  const email = document.getElementById("login-email").value.trim();
+  if (!email){ loginMsg("パスワードを再設定するメールアドレスを入力してから、もう一度押してください。"); return; }
+  try {
+    await sendPasswordResetEmail(auth, email);
+    loginMsg(`${email} が登録されていれば、パスワード再設定用のメールを送りました。メールをご確認ください。`, true);
+  } catch(e){ loginMsg(authErrorText(e)); }
 };
 for (const b of document.querySelectorAll(".btn-logout")) b.onclick = () => { setMenu(false); signOut(auth); };
 

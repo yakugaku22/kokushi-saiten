@@ -32,7 +32,7 @@ h2 { font-size:16px; margin:0 0 14px; padding-left:10px; border-left:4px solid v
   box-shadow:var(--shadow);
 }
 label { display:block; font-size:12px; color:var(--muted); margin:0 0 4px; font-weight:600; }
-input[type=password],input[type=number],input[type=text],input[type=date] {
+input[type=password],input[type=number],input[type=text],input[type=date],input[type=email] {
   width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:10px; font-size:15px;
   background:#f8fbff; color:var(--fg); transition:border-color .15s, box-shadow .15s;
 }
@@ -72,6 +72,16 @@ button { cursor:pointer; border:none; border-radius:10px; padding:11px 16px; fon
 .login-lead { font-size:14px; color:var(--muted); margin:0 0 22px; }
 .login-foot { font-size:11px; color:var(--muted); margin:18px 0 0; }
 .login-card #login-msg { text-align:left; }
+.login-or { display:flex; align-items:center; gap:12px; margin:20px 0 16px; font-size:12px; color:var(--muted); }
+.login-or::before, .login-or::after { content:""; flex:1; height:1px; background:var(--line); }
+.email-form { text-align:left; }
+.email-form input { margin-bottom:12px; }
+.email-form .btn-primary { margin-top:4px; }
+.pw-hint { font-weight:400; }
+.email-links { display:flex; flex-direction:column; align-items:center; gap:2px; margin-top:12px; }
+.btn-text { background:none; padding:6px; font-size:13px; font-weight:400; color:var(--accent); }
+.btn-text:hover { text-decoration:underline; }
+.btn-text strong { font-weight:700; }
 .btn-link { display:block; margin:16px auto 0; background:none; padding:4px; font-size:12px; font-weight:600; color:#b91c1c; text-decoration:underline; }
 .btn-link:hover { color:#7f1d1d; }
 .btn-primary:disabled { opacity:0.6; cursor:wait; }
